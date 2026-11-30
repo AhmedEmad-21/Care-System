@@ -15,9 +15,11 @@ router.post('/nursing', authMW, validateAjvMW(require('../utils/nursingBookingVa
 router.post('/nursing-request', authMW, validateAjvMW({
   type: 'object',
   additionalProperties: false,
-  required: ['serviceId', 'when'],
+  required: ['when'],
+  oneOf: [{ required: ['serviceId'] }, { required: ['packageId'] }],
   properties: {
     serviceId: { type: 'string', minLength: 1 },
+    packageId: { type: 'string', minLength: 1 },
     when: { enum: ['now', 'day'] },
     date: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' },
     addressId: { type: 'string' },

@@ -82,10 +82,14 @@ const nursingBookingSchema = new mongoose.Schema(
     completedAt: { type: Date, default: null },
     patientConfirmedAt: { type: Date, default: null },
     completionVerified: { type: Boolean, default: false },
+    packageId: { type: mongoose.Schema.Types.ObjectId, ref: 'NursingPackage', default: null },
+    packageName: { type: String, default: null },
+    packageServices: { type: [String], default: [] },
+    packagePrice: { type: Number, default: null },
     serviceId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'NursingService',
-      required: true,
+      required: function () { return !this.packageId; },
     },
     requestLocation: {
       type: geoPointSchema,
@@ -139,4 +143,5 @@ nursingBookingSchema.pre('validate', async function () {
 
 nursingBookingSchema.index({ requestLocation: '2dsphere' });
 
+nursingBookingSchema.index({ patientId: 1, createdAt: -1 });
 module.exports = mongoose.model('NursingBooking', nursingBookingSchema);

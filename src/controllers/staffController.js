@@ -68,6 +68,7 @@ const listAllBookings = asyncHandler(async (req, res) => {
       : Number(b.serviceId?.basePrice || 0);
     return {
       ...b,
+      serviceId: b.packageId ? { _id: b.packageId, name: b.packageName, description: (b.packageServices || []).join('، '), basePrice: b.packagePrice } : b.serviceId,
       totalCost: cost,
       totalPrice: cost,
       isReviewed: Boolean(b.isReviewed),
@@ -1332,7 +1333,7 @@ const getPatientDetailsAndSummary = asyncHandler(async (req, res) => {
           profileImage: b.nurseId.profileImage || null,
         }
       : null,
-    serviceName: b.serviceId?.name || 'خدمة تمريض',
+    serviceName: b.packageName || b.serviceId?.name || 'خدمة تمريض',
     appointmentTime: b.appointmentTime,
     requestLocation: b.requestLocation,
     totalCost: b.totalCost || (b.serviceId?.basePrice ? Number(b.serviceId.basePrice) : 0),

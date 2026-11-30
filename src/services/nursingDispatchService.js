@@ -3,6 +3,8 @@ const Nurse = require('../models/nurseModel');
 const NursingBooking = require('../models/nursingBookingModel');
 const NursingService = require('../models/nursingServiceModel');
 const User = require('../models/userModel');
+const NursingPackage = require('../models/nursingPackageModel');
+const { computePackageTotals } = require('../utils/nursingPackagePricing');
 const config = require('../config/appConfig');
 const { BadRequestError, NotFoundError } = require('../errors/appErrors');
 const { BOOKING_STATUSES } = require('../config/constants');
@@ -127,13 +129,25 @@ const notifyNurse = async (nurse, booking, title, body) => {
 
 // طلب خدمة تمريض بدون اختيار ممرض.
 // when = 'now': تعيين تلقائي لأقرب ممرض متاح. when = 'day': يُسجل بدون ممرض ويُعيَّن لاحقاً.
-const createNursingRequest = async ({ patientId, serviceId, when, date, addressId, period = null, time = null }) => {
+const createNursingRequest = async ({ patientId, serviceId, packageId, when, date, addressId, period = null, time = null }) => {
   const user = await User.findById(patientId).lean();
   if (!user) throw new NotFoundError('User not found');
   if (user.accountStatus === 'suspended') throw new BadRequestError('الحساب موقوف');
 
-  const service = await NursingService.findById(serviceId).lean();
-  if (!service || !service.isActive) throw new NotFoundError('الخدمة غير متاحة');
+  let service;
+  let packageFields = {};
+  if (packageId) {
+    const pkg = await NursingPackage.findById(packageId).populate('serviceIds').lean();
+    if (!pkg || !pkg.isActive || !pkg.serviceIds.length || pkg.serviceIds.some(s => !s.isActive)) {
+      throw new NotFoundError('الباقة غير متاحة');
+    }
+    const total = computePackageTotals(pkg, pkg.serviceIds).finalPrice;
+    service = { basePrice: total };
+    packageFields = { packageId: pkg._id, packageName: pkg.name, packageServices: pkg.serviceIds.map(s => s.name), packagePrice: total };
+  } else {
+    service = await NursingService.findById(serviceId).lean();
+    if (!service || !service.isActive) throw new NotFoundError('الخدمة غير متاحة');
+  }
 
   let addr = null;
   if (addressId) {
@@ -164,7 +178,7 @@ const createNursingRequest = async ({ patientId, serviceId, when, date, addressI
     const beyondLimit = Number(nurse.distanceMeters || 0) > (Number(pricing.maxNurseDistanceKm || 0) * 1000);
     const nurseBonus = beyondLimit ? Number(pricing.defaultNurseBonus || 0) : 0;
     const booking = await NursingBooking.create({
-      patientId, nurseId: nurse._id, serviceId, requestLocation, addressText: addr.text,
+      patientId, nurseId: nurse._id, serviceId, ...packageFields, requestLocation, addressText: addr.text,
       mode: 'now', requestedDate: todayStr, autoAssigned: true, assignedAt: new Date(),
       distanceFee, distanceMeters: Math.round(Number(nurse.distanceMeters || 0)), nurseBonus,
       totalCost: computeFinalPrice(service) + distanceFee,
@@ -199,7 +213,7 @@ const createNursingRequest = async ({ patientId, serviceId, when, date, addressI
     if (!avail.length) throw new BadRequestError('مفيش ممرض متاح في الوقت ده، اختار وقت تاني');
   }
   return NursingBooking.create({
-    patientId, nurseId: null, serviceId, requestLocation, addressText: addr.text,
+    patientId, nurseId: null, serviceId, ...packageFields, requestLocation, addressText: addr.text,
     mode: 'day', requestedDate: date, requestedTime: time || null, period: period || null,
     totalCost: computeFinalPrice(service), status: BOOKING_STATUSES.PENDING,
   });

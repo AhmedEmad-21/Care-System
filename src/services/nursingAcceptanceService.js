@@ -181,7 +181,7 @@ const reassignBooking = async (booking) => {
   // إعادة حساب المسافة والرسوم والبونص للممرض الجديد
   try {
     const { computeAssignmentPricing } = require('./nursingDispatchService');
-    const svc = await NursingService.findById(booking.serviceId).lean();
+    const svc = booking.packageId ? { basePrice: booking.packagePrice } : await NursingService.findById(booking.serviceId).lean();
     if (svc) {
       const pr = computeAssignmentPricing(svc, nextNurse.distanceMeters, pricing);
       booking.distanceMeters = pr.distanceMeters;

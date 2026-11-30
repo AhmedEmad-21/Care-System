@@ -134,6 +134,7 @@ const getProviderBookings = async ({ userId, status, date }) => {
   // منع أي تكرار مرجعي (Circular Reference) عند وجود أكثر من حجز لنفس المريض
   return allBookings.map((b) => ({
     ...b,
+    serviceId: b.packageId ? { _id: b.packageId, name: b.packageName, basePrice: b.packagePrice } : b.serviceId,
     isReviewed: Boolean(b.isReviewed),
     patientId: (b.patientId && typeof b.patientId === 'object')
       ? {

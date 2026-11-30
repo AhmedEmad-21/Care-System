@@ -6,6 +6,7 @@ const sanitizeNursingForPatient = (b) => {
   const requestedStillHis = Boolean(b.requestedByPatient) && !(Number(b.reassignCount || 0) > 0);
   const show = accepted || requestedStillHis;
   const out = { ...b, reassigned: Number(b.reassignCount || 0) > 0 };
+  if (b.packageId) out.serviceId = { _id: b.packageId, name: b.packageName, description: (b.packageServices || []).join('، '), basePrice: b.packagePrice };
   if (!show) {
     out.nurseId = null;
     out.searchingForNurse = b.status === 'pending';
