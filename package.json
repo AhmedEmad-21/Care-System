@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node src/app.js",
     "dev": "nodemon src/app.js",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "node tests/nursing-flow.test.js && node tests/pricing.test.js"
   },
   "keywords": [],
   "author": "",
@@ -32,6 +32,7 @@
   },
   "devDependencies": {
     "morgan": "^1.11.0",
-    "nodemon": "^3.1.14"
+    "nodemon": "^3.1.14",
+    "mongodb-memory-server": "^11.4.0"
   }
 }

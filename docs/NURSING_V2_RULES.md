@@ -12,7 +12,7 @@ Scope: nursing is enabled. Doctors and AI stay behind feature flags (`src/config
 - "Now" requests auto-assign the nearest available nurse (distance bucket, then rating). Radius settings: `maxNurseDistanceKm`, `autoExpandDistanceKm`.
 - "Another day": the patient picks day and time, and the admin assigns according to the nurse's working hours.
 - A nurse has a 5 minute acceptance window. Decline or timeout reassigns to the next nurse without double assignment.
-- The patient never sees the nurse name before acceptance.
+- For auto-assigned requests the patient does not see the nurse name until the nurse accepts (also hidden after a decline or reassign). When the patient requests a specific nurse, that nurse is shown as "requested nurse".
 - Services: `src/services/nursingDispatchService.js`, `nursingAcceptanceService.js`, `matchingService.js`.
 
 ## Not implemented yet
