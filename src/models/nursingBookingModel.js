@@ -69,6 +69,12 @@ const nursingBookingSchema = new mongoose.Schema(
     reassignCount: { type: Number, default: 0, min: 0 },
     // إثبات إتمام الزيارة (صور + ملاحظة + تأكيد المريض)
     completionProofUrls: { type: [String], default: [] },
+    // إثبات الإتمام بالموقع: إحداثيات الممرض وقت الإغلاق والمسافة من عنوان المريض
+    completionLocation: {
+      type: { type: String, enum: ['Point'], default: undefined },
+      coordinates: { type: [Number], default: undefined },
+    },
+    completionDistanceMeters: { type: Number, default: null },
     completionNote: { type: String, default: null, trim: true },
     completedAt: { type: Date, default: null },
     patientConfirmedAt: { type: Date, default: null },

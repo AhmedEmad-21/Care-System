@@ -77,7 +77,8 @@ const changeBookingStatus = asyncHandler(async (req, res) => {
     bookingId: id,
     status,
     proofUrls: req.body && (req.body.proofUrls || req.body.completionProofUrls),
-    completionNote: req.body && req.body.completionNote
+    completionNote: req.body && req.body.completionNote,
+    proofLocation: req.body && (req.body.proofLocation || req.body.location)
   });
 
   return res.json({

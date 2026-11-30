@@ -209,7 +209,21 @@ const scheduleBooking = async ({ userId, bookingId, appointmentTime, status }) =
 };
 
 // 3. تغيير حالة الحجز (مثل مكتمل أو ملغي)
-const updateBookingStatusService = async ({ userId, bookingId, status, proofUrls, completionNote }) => {
+const toRadians = (deg) => (Number(deg) * Math.PI) / 180;
+
+// المسافة بالمتر بين نقطتين (haversine)
+const distanceMeters = (lat1, lng1, lat2, lng2) => {
+  const R = 6371000;
+  const dLat = toRadians(lat2 - lat1);
+  const dLng = toRadians(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRadians(lat1)) * Math.cos(toRadians(lat2)) *
+      Math.sin(dLng / 2) * Math.sin(dLng / 2);
+  return Math.round(2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+};
+
+const updateBookingStatusService = async ({ userId, bookingId, status, proofUrls, completionNote, proofLocation }) => {
   const { providerDoc, field, type } = await getProviderDetails(userId);
 
   let booking = await Booking.findOne({ _id: bookingId, [field]: providerDoc._id });
@@ -219,17 +233,32 @@ const updateBookingStatusService = async ({ userId, bookingId, status, proofUrls
 
   if (!booking) throw new NotFoundError('الحجز غير موجود أو ليس لديك صلاحية عليه');
 
-  // إثبات الإتمام: الحجز التمريضي مايتمش غير بصورة إثبات واحدة على الأقل
-  if (status === 'completed' && booking.schema && booking.schema.path('completionProofUrls')) {
-    const proofs = Array.isArray(proofUrls)
-      ? proofUrls.filter((u) => typeof u === 'string' && u.trim().length > 0)
-      : [];
-    if (!proofs.length && !(Array.isArray(booking.completionProofUrls) && booking.completionProofUrls.length)) {
-      throw new BadRequestError('لازم ترفع صورة إثبات إتمام الزيارة قبل إغلاق الطلب');
+  // إثبات الإتمام بالموقع: الممرض لازم يكون جوه النصف قطر من عنوان الحجز
+  if (status === 'completed' && booking.schema && booking.schema.path('completionLocation')) {
+    const coords = booking.requestLocation && Array.isArray(booking.requestLocation.coordinates)
+      ? booking.requestLocation.coordinates
+      : null;
+    const lat = proofLocation ? Number(proofLocation.lat ?? proofLocation.latitude) : NaN;
+    const lng = proofLocation ? Number(proofLocation.lng ?? proofLocation.longitude) : NaN;
+    if (!coords) {
+      throw new BadRequestError('الحجز مالوش موقع مسجل، تعذر التحقق من إثبات الإتمام');
     }
-    booking.completionProofUrls = proofs.length ? proofs : booking.completionProofUrls;
-    booking.completionNote = (completionNote || '').toString().trim() || booking.completionNote || null;
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+      throw new BadRequestError('لازم نبعت موقعك الحالي لتأكيد إتمام الزيارة');
+    }
+    const { getNursingSettings } = require('./appSettingsService');
+    const settings = await getNursingSettings();
+    const radius = Number(settings.completionRadiusMeters) || 150;
+    const dist = distanceMeters(lat, lng, Number(coords[1]), Number(coords[0]));
+    if (dist > radius) {
+      throw new BadRequestError(
+        `أنت بعيد عن عنوان المريض بحوالي ${dist} متر. لازم تكون داخل ${radius} متر لتأكيد إتمام الزيارة`
+      );
+    }
+    booking.completionLocation = { type: 'Point', coordinates: [lng, lat] };
+    booking.completionDistanceMeters = dist;
     booking.completedAt = new Date();
+    if (completionNote) booking.completionNote = completionNote.toString().trim().slice(0, 500);
   }
 
   booking.status = status;

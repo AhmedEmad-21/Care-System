@@ -49,6 +49,8 @@ const DEFAULT_NURSING = {
   acceptTimeoutMinutes: 5,
   // هل يعاد تعيين الطلب تلقائيًا لممرض تاني لو رفض/انتهى الوقت
   autoReassign: true,
+  // نصف قطر إثبات الإتمام بالمتر (الممرض لازم يكون جوه المسافة دي من عنوان المريض)
+  completionRadiusMeters: 150,
 };
 
 const getNursingSettings = async () => {
@@ -59,6 +61,9 @@ const getNursingSettings = async () => {
     merged.acceptTimeoutMinutes = stored.acceptTimeoutMinutes;
   }
   if (typeof stored.autoReassign === 'boolean') merged.autoReassign = stored.autoReassign;
+  if (typeof stored.completionRadiusMeters === 'number' && stored.completionRadiusMeters > 0) {
+    merged.completionRadiusMeters = stored.completionRadiusMeters;
+  }
   return merged;
 };
 
@@ -69,6 +74,9 @@ const setNursingSettings = async (patch) => {
     next.acceptTimeoutMinutes = Math.min(Math.max(patch.acceptTimeoutMinutes, 1), 120);
   }
   if (typeof (patch || {}).autoReassign === 'boolean') next.autoReassign = patch.autoReassign;
+  if (typeof (patch || {}).completionRadiusMeters === 'number' && patch.completionRadiusMeters > 0) {
+    next.completionRadiusMeters = Math.min(Math.max(patch.completionRadiusMeters, 20), 5000);
+  }
   await AppSetting.findOneAndUpdate(
     { key: NURSING_KEY },
     { key: NURSING_KEY, value: next },
