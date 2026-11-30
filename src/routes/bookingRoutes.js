@@ -12,6 +12,13 @@ const router = express.Router();
 
 router.post('/doctor', authMW, validateAjvMW(bookingCreateSchema), bookingController.createDoctorBookingHandler);
 router.post('/nursing', authMW, validateAjvMW(require('../utils/nursingBookingValidate')), bookingController.createNursingBookingHandler);
+router.post('/nursing-quote', authMW, asyncHandler(async (req, res) => {
+  if (!['now', 'day'].includes(req.body.when) && !req.body.nurseId) return res.status(400).json({ success: false, message: 'حدد وقت الحجز' });
+  if (Boolean(req.body.serviceId) === Boolean(req.body.packageId)) return res.status(400).json({ success: false, message: 'حدد خدمة أو باقة واحدة' });
+  const handler = req.body.nurseId ? require('../services/bookingService').createNursingBooking : require('../services/nursingDispatchService').createNursingRequest;
+  const quote = await handler({ ...req.body, patientId: req.user.id || req.user._id, quoteOnly: true });
+  return res.json({ success: true, data: quote });
+}));
 router.post('/nursing-request', authMW, validateAjvMW({
   type: 'object',
   additionalProperties: false,
@@ -20,6 +27,7 @@ router.post('/nursing-request', authMW, validateAjvMW({
   properties: {
     serviceId: { type: 'string', minLength: 1 },
     packageId: { type: 'string', minLength: 1 },
+    quoteToken: { type: 'string', minLength: 1 },
     when: { enum: ['now', 'day'] },
     date: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' },
     addressId: { type: 'string' },

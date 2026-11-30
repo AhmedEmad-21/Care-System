@@ -19,6 +19,7 @@ module.exports = {
   required: ['nurseId', 'serviceId', 'requestLocation'],
   properties: {
     nurseId: { type: 'string', minLength: 1 },
+    quoteToken: { type: 'string', minLength: 1 },
     serviceId: { type: 'string', minLength: 1 },
     requestLocation: geoPointSchema,
     appointmentTime: { type: 'string', format: 'date-time' },

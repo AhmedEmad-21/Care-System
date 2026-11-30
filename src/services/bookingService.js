@@ -1,3 +1,4 @@
+const { lockPrice, signQuote, readQuote } = require('../utils/lockedNursingPrice');
 const mongoose = require('mongoose');
 const Booking = require('../models/bookingModel');
 const NursingBooking = require('../models/nursingBookingModel');
@@ -244,7 +245,7 @@ const createDoctorBooking = async ({
   return booking;
 };
 
-const createNursingBooking = async ({ patientId, nurseId, serviceId, requestLocation, appointmentTime }) => {
+const createNursingBooking = async ({ patientId, nurseId, serviceId, requestLocation, appointmentTime, quoteOnly = false, quoteToken = null }) => {
   await assertPatientActive(patientId);
 
   const nurse = await Nurse.findById(nurseId).lean();
@@ -314,7 +315,14 @@ const createNursingBooking = async ({ patientId, nurseId, serviceId, requestLoca
   const distanceFee = computeDistanceFee(distanceMeters, pricing);
   const serviceFinalPrice = computeFinalPrice(serviceDoc);
 
+  const scope = { patientId: String(patientId), nurseId, serviceId, address: normalizedLocation.coordinates, appointmentTime: appointmentTime || null };
+  if (quoteOnly) return { servicePrice: serviceFinalPrice, distanceFee: pricing.patientVisitFee, totalCost: serviceFinalPrice + pricing.patientVisitFee, quoteToken: signQuote({ ...scope, servicePrice: serviceFinalPrice, distanceFee: pricing.patientVisitFee, kmPct: pricing.kmCommissionPct }) };
+  const q = quoteToken ? readQuote(quoteToken, scope) : null;
+  const lockedPriceFields = {};
+  lockPrice(lockedPriceFields, q ? q.servicePrice : serviceFinalPrice, q ? q.distanceFee : pricing.patientVisitFee, q ? q.kmPct : pricing.kmCommissionPct);
+  lockedPriceFields.platformDistanceSubsidy = Math.max(0, distanceFee - lockedPriceFields.patientDistanceFee);
   const booking = await NursingBooking.create({
+    ...lockedPriceFields,
     patientId,
     nurseId,
     serviceId,
@@ -323,7 +331,7 @@ const createNursingBooking = async ({ patientId, nurseId, serviceId, requestLoca
     requestedByPatient: true,
     distanceFee,
     distanceMeters,
-    totalCost: serviceFinalPrice + distanceFee,
+    totalCost: lockedPriceFields.totalCost,
     status: BOOKING_STATUSES.PENDING,
   });
   try {

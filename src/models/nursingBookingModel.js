@@ -43,6 +43,13 @@ const nursingBookingSchema = new mongoose.Schema(
       index: true,
     },
     // رسوم الانتقال حسب المسافة (من إعدادات اللوحة) والمسافة الفعلية
+    excessKm: { type: Number, default: 0 },
+    assignmentHistory: [{ nurseId: { type: mongoose.Schema.Types.ObjectId, ref: 'Nurse' }, assignedAt: Date, respondedAt: Date, distanceMeters: Number, excessKm: Number, distanceFee: Number, status: { type: String, enum: ['pending','accepted','declined','expired'], default: 'pending' } }],
+    priceLocked: { type: Boolean, default: false },
+    servicePriceSnapshot: { type: Number, default: null },
+    patientDistanceFee: { type: Number, default: null },
+    kmCommissionPctSnapshot: { type: Number, default: null },
+    platformDistanceSubsidy: { type: Number, default: 0 },
     distanceFee: { type: Number, default: 0, min: 0 },
     distanceMeters: { type: Number, default: null },
     nurseBonus: { type: Number, default: 0, min: 0 },

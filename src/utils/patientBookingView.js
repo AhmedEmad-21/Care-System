@@ -13,6 +13,7 @@ const sanitizeNursingForPatient = (b) => {
   } else {
     out.searchingForNurse = false;
   }
+  delete out.assignmentHistory;
   delete out.rejectedNurseIds;
   return out;
 };

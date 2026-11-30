@@ -13,6 +13,16 @@ const staffController = require('../controllers/staffController');
 const router = express.Router();
 
 // مسار المتابعة الشامل للحجوزات (يدعم الفلترة بالحالة، الطبيب، والتاريخ)
+router.get('/nursing-distance-ledger', authMW, checkRoleMW('STAFF', 'ADMIN'), require('../utils/asyncHandler')(async (req,res) => {
+ const NursingBooking = require('../models/nursingBookingModel');
+ const rows = await NursingBooking.aggregate([
+  {$unwind:'$assignmentHistory'},
+  {$group:{_id:'$assignmentHistory.nurseId',attempts:{$sum:1},totalExcessKm:{$sum:'$assignmentHistory.excessKm'},completedExcessKm:{$sum:{$cond:[{$and:[{$eq:['$status','completed']},{$eq:['$assignmentHistory.status','accepted']}]},'$assignmentHistory.excessKm',0]}},actualFeeOnCompleted:{$sum:{$cond:[{$and:[{$eq:['$status','completed']},{$eq:['$assignmentHistory.status','accepted']}]},'$assignmentHistory.distanceFee',0]}}}},
+  {$lookup:{from:'nurses',localField:'_id',foreignField:'_id',as:'nurse'}},
+  {$project:{attempts:1,totalExcessKm:1,completedExcessKm:1,actualFeeOnCompleted:1,name:{$arrayElemAt:['$nurse.name',0]}}}
+ ]);
+ res.json({success:true,data:rows});
+}));
 router.get('/bookings', authMW, checkRoleMW('STAFF', 'ADMIN'), staffController.listAllBookings);
 
 // إلغاء الحجز بالطريقة العادية

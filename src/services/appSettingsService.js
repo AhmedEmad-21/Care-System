@@ -37,6 +37,7 @@ const setFeatureFlags = async (patch) => {
 };
 
 const DEFAULT_PRICING = {
+  patientVisitFee: 30,
   distanceFeePerKm: 5,
   // أول كام كم مجاناً: ساوينا بحد 5 كم بتاع الممرض، فالرسوم بتبدأ بعد الحد
   freeKm: 5,

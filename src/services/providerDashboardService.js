@@ -394,6 +394,7 @@ const getProviderSettlements = async ({ userId, startDate, endDate, isSettled })
             profileImage: b.patientId.profileImage || null
           }
         : b.patientId,
+      ...fin,
       appliedCommissionRate: commissionRate,
       calculatedCommission: commission,
       providerEarnings

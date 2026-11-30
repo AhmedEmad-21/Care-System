@@ -182,7 +182,8 @@ const getCompletedBookingsForSettlement = asyncHandler(async (req, res) => {
     const cost = b.totalCost || 0;
     const provider = b.doctorId || b.nurseId;
     const rate = provider?.commissionRate || 10;
-    const commission = splitBooking(b, rate, kmPctStaff).platformCommission;
+    const fin = splitBooking(b, rate, kmPctStaff);
+    const commission = fin.platformCommission;
 
     totalRevenue += cost;
     totalCommission += commission;
@@ -195,6 +196,7 @@ const getCompletedBookingsForSettlement = asyncHandler(async (req, res) => {
 
     return {
       ...b,
+      ...fin,
       calculatedCommission: commission,
       appliedCommissionRate: rate,
       providerEarnings: cost - commission

@@ -1,3 +1,4 @@
+const { recordAssignment, finishAssignment } = require('../utils/nursingAssignmentLedger');
 const mongoose = require('mongoose');
 const NursingBooking = require('../models/nursingBookingModel');
 const { BadRequestError, NotFoundError, ForbiddenError } = require('../errors/appErrors');
@@ -45,6 +46,7 @@ const startAcceptanceWindow = async (booking, minutes) => {
     const settings = await getNursingSettings();
     timeout = settings.acceptTimeoutMinutes;
   }
+  await recordAssignment(booking);
   booking.acceptanceStatus = 'pending';
   booking.acceptanceDeadline = deadlineFromNow(timeout);
   booking.acceptedAt = null;
@@ -86,6 +88,7 @@ const acceptBooking = async ({ nurseId, bookingId }) => {
     throw new BadRequestError('لا يمكن قبول حجز غير معلق');
   }
 
+  finishAssignment(booking, 'accepted');
   booking.acceptanceStatus = 'accepted';
   booking.acceptedAt = new Date();
   booking.acceptanceDeadline = null;
@@ -111,6 +114,8 @@ const acceptBooking = async ({ nurseId, bookingId }) => {
 
 // إعادة تعيين الطلب لممرض تاني (أو تسييبه للفريق لو مفيش حد متاح)
 const reassignBooking = async (booking) => {
+  finishAssignment(booking, booking.acceptanceStatus === 'declined' ? 'declined' : 'expired');
+  await booking.save();
   const settings = await getNursingSettings();
   const dateStr = booking.requestedDate || getTodayDateString(new Date());
   const excludeIds = [
@@ -181,20 +186,18 @@ const reassignBooking = async (booking) => {
   // إعادة حساب المسافة والرسوم والبونص للممرض الجديد
   try {
     const { computeAssignmentPricing } = require('./nursingDispatchService');
-    const svc = booking.packageId ? { basePrice: booking.packagePrice } : await NursingService.findById(booking.serviceId).lean();
-    if (svc) {
-      const pr = computeAssignmentPricing(svc, nextNurse.distanceMeters, pricing);
-      booking.distanceMeters = pr.distanceMeters;
-      booking.distanceFee = pr.distanceFee;
-      booking.nurseBonus = pr.nurseBonus;
-      booking.totalCost = pr.totalCost;
-    }
+    const { lockPrice, updateActualDistance } = require('../utils/lockedNursingPrice');
+    if (!booking.priceLocked) lockPrice(booking, Number(booking.totalCost || 0) - Number(booking.distanceFee || 0), Number(booking.distanceFee || 0), pricing.kmCommissionPct);
+    booking.distanceMeters = Math.round(Number(nextNurse.distanceMeters || 0));
+    updateActualDistance(booking, pricing);
+
   } catch (e) {
     console.error('Failed to reprice reassigned booking:', e.message);
   }
   booking.nurseId = nextNurse._id;
   booking.assignedAt = new Date();
   booking.autoAssigned = true;
+  await recordAssignment(booking);
   booking.reassignCount = (booking.reassignCount || 0) + 1;
   booking.acceptanceStatus = 'pending';
   booking.acceptanceDeadline = deadlineFromNow(settings.acceptTimeoutMinutes);

@@ -1,3 +1,4 @@
+const { signQuote, readQuote, lockPrice, updateActualDistance } = require('../utils/lockedNursingPrice');
 const mongoose = require('mongoose');
 const Nurse = require('../models/nurseModel');
 const NursingBooking = require('../models/nursingBookingModel');
@@ -129,7 +130,7 @@ const notifyNurse = async (nurse, booking, title, body) => {
 
 // طلب خدمة تمريض بدون اختيار ممرض.
 // when = 'now': تعيين تلقائي لأقرب ممرض متاح. when = 'day': يُسجل بدون ممرض ويُعيَّن لاحقاً.
-const createNursingRequest = async ({ patientId, serviceId, packageId, when, date, addressId, period = null, time = null }) => {
+const createNursingRequest = async ({ patientId, serviceId, packageId, when, date, addressId, period = null, time = null, quoteOnly = false, quoteToken = null }) => {
   const user = await User.findById(patientId).lean();
   if (!user) throw new NotFoundError('User not found');
   if (user.accountStatus === 'suspended') throw new BadRequestError('الحساب موقوف');
@@ -160,6 +161,8 @@ const createNursingRequest = async ({ patientId, serviceId, packageId, when, dat
   const requestLocation = normalizeGeoPoint(addr.location, 'requestLocation');
   const todayStr = getTodayDateString(new Date());
 
+  const scope = { patientId: String(patientId), serviceId: serviceId || null, packageId: packageId || null, when, date: date || null, time: time || null, address: requestLocation.coordinates };
+  const lockedQuote = quoteToken ? readQuote(quoteToken, scope) : null;
   if (when === 'now') {
     const pricing = await getPricing();
     const maxMeters = Number(pricing.maxNurseDistanceKm || 0) * 1000;
@@ -177,12 +180,19 @@ const createNursingRequest = async ({ patientId, serviceId, packageId, when, dat
     const distanceFee = computeDistanceFee(nurse.distanceMeters, pricing);
     const beyondLimit = Number(nurse.distanceMeters || 0) > (Number(pricing.maxNurseDistanceKm || 0) * 1000);
     const nurseBonus = beyondLimit ? Number(pricing.defaultNurseBonus || 0) : 0;
+    if (quoteOnly) {
+      const price = computeFinalPrice(service);
+      return { servicePrice: price, distanceFee: pricing.patientVisitFee, totalCost: price + pricing.patientVisitFee, quoteToken: signQuote({ ...scope, servicePrice: price, distanceFee: pricing.patientVisitFee, kmPct: pricing.kmCommissionPct }) };
+    }
+    const priceFields = {};
+    lockPrice(priceFields, lockedQuote ? lockedQuote.servicePrice : computeFinalPrice(service), lockedQuote ? lockedQuote.distanceFee : pricing.patientVisitFee, lockedQuote ? lockedQuote.kmPct : pricing.kmCommissionPct);
+    priceFields.platformDistanceSubsidy = Math.max(0, distanceFee - priceFields.patientDistanceFee);
     const booking = await NursingBooking.create({
       patientId, nurseId: nurse._id, serviceId, ...packageFields, requestLocation, addressText: addr.text,
       mode: 'now', requestedDate: todayStr, autoAssigned: true, assignedAt: new Date(),
       distanceFee, distanceMeters: Math.round(Number(nurse.distanceMeters || 0)), nurseBonus,
       totalCost: computeFinalPrice(service) + distanceFee,
-      status: BOOKING_STATUSES.PENDING,
+      status: BOOKING_STATUSES.PENDING, ...priceFields,
     });
     const nursingSettings = await getNursingSettings();
     await startAcceptanceWindow(booking, nursingSettings.acceptTimeoutMinutes);
@@ -195,6 +205,7 @@ const createNursingRequest = async ({ patientId, serviceId, packageId, when, dat
     return booking;
   }
 
+  let dayEstimatedFee = 0;
   if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new BadRequestError('يرجى تحديد يوم الطلب');
   if (date < todayStr) throw new BadRequestError('لا يمكنك الحجز بتاريخ قديم');
   if (time) {
@@ -211,11 +222,16 @@ const createNursingRequest = async ({ patientId, serviceId, packageId, when, dat
       maxDistanceMeters: maxM > 0 ? maxM : null,
     });
     if (!avail.length) throw new BadRequestError('مفيش ممرض متاح في الوقت ده، اختار وقت تاني');
+    dayEstimatedFee = computeDistanceFee(avail[0].distanceMeters, pricing);
   }
+  const dayPricing = await getPricing();
+  const dayFields = {};
+  lockPrice(dayFields, lockedQuote ? lockedQuote.servicePrice : computeFinalPrice(service), lockedQuote ? lockedQuote.distanceFee : dayPricing.patientVisitFee, lockedQuote ? lockedQuote.kmPct : dayPricing.kmCommissionPct);
+  if (quoteOnly) return { servicePrice: dayFields.servicePriceSnapshot, distanceFee: dayFields.patientDistanceFee, totalCost: dayFields.totalCost, quoteToken: signQuote({ ...scope, servicePrice: dayFields.servicePriceSnapshot, distanceFee: dayFields.patientDistanceFee, kmPct: dayFields.kmCommissionPctSnapshot }) };
   return NursingBooking.create({
     patientId, nurseId: null, serviceId, ...packageFields, requestLocation, addressText: addr.text,
     mode: 'day', requestedDate: date, requestedTime: time || null, period: period || null,
-    totalCost: computeFinalPrice(service), status: BOOKING_STATUSES.PENDING,
+    totalCost: computeFinalPrice(service), status: BOOKING_STATUSES.PENDING, ...dayFields,
   });
 };
 
@@ -229,6 +245,14 @@ const assignNurseToBooking = async ({ bookingId, nurseId }) => {
   const dateStr = booking.requestedDate || getTodayDateString(new Date());
   if (!isNurseWorkingOn(nurse, dateStr, new Date(dateStr).getDay(), booking.requestedTime || null)) {
     throw new BadRequestError(booking.requestedTime ? 'الممرض غير متاح في اليوم والوقت ده' : 'الممرض غير متاح في هذا اليوم');
+  }
+  if (booking.requestLocation && nurse.location) {
+    const { distanceBetweenMeters } = require('../utils/nursingDistance');
+    const pricing = await getPricing();
+    const oldFee = booking.distanceFee;
+    if (!booking.priceLocked) lockPrice(booking, Number(booking.totalCost || 0) - Number(oldFee || 0), oldFee || 0, pricing.kmCommissionPct);
+    booking.distanceMeters = distanceBetweenMeters(booking.requestLocation, nurse.location);
+    updateActualDistance(booking, pricing);
   }
   booking.nurseId = nurse._id;
   booking.assignedAt = new Date();
