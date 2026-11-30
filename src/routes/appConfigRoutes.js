@@ -1,9 +1,35 @@
 const express = require('express');
-const flags = require('../config/featureFlags');
+const authMW = require('../middlewares/authMW');
+const checkRoleMW = require('../middlewares/checkRoleMW');
+const asyncHandler = require('../utils/asyncHandler');
+const PopupBanner = require('../models/popupBannerModel');
+const { getFeatureFlags, setFeatureFlags } = require('../services/appSettingsService');
 
 const router = express.Router();
 
 // يقرأه التطبيق ولوحة التحكم لإظهار/إخفاء الأقسام (الأطباء، الذكاء الاصطناعي)
-router.get('/features', (req, res) => res.json({ success: true, data: flags }));
+router.get('/features', asyncHandler(async (req, res) => {
+  const flags = await getFeatureFlags();
+  return res.json({ success: true, data: flags });
+}));
+
+// تعديل أعلام الميزات من اللوحة (STAFF/ADMIN)
+router.patch('/features', authMW, checkRoleMW('STAFF', 'ADMIN'), asyncHandler(async (req, res) => {
+  const flags = await setFeatureFlags(req.body || {});
+  return res.json({ success: true, data: flags });
+}));
+
+// الإعلانات المنبثقة النشطة دلوقتي (يقرأها التطبيق)
+router.get('/popups', asyncHandler(async (req, res) => {
+  const now = new Date();
+  const popups = await PopupBanner.find({
+    isActive: true,
+    $and: [
+      { $or: [{ startsAt: null }, { startsAt: { $lte: now } }] },
+      { $or: [{ endsAt: null }, { endsAt: { $gte: now } }] },
+    ],
+  }).sort({ sortOrder: 1, createdAt: -1 }).lean();
+  return res.json({ success: true, data: popups });
+}));
 
 module.exports = router;

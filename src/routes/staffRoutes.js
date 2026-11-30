@@ -75,6 +75,10 @@ router.get('/nursing-packages', authMW, checkRoleMW('STAFF', 'ADMIN'), staffCont
 router.post('/nursing-packages', authMW, checkRoleMW('STAFF', 'ADMIN'), validateAjvMW(nursingPackageSchema), staffController.createNursingPackage);
 router.patch('/nursing-packages/:id', authMW, checkRoleMW('STAFF', 'ADMIN'), validateAjvMW(nursingPackageSchema), staffController.updateNursingPackage);
 router.delete('/nursing-packages/:id', authMW, checkRoleMW('STAFF', 'ADMIN'), staffController.deleteNursingPackage);
+router.get('/popups', authMW, checkRoleMW('STAFF', 'ADMIN'), staffController.listPopups);
+router.post('/popups', authMW, checkRoleMW('STAFF', 'ADMIN'), staffController.createPopup);
+router.patch('/popups/:id', authMW, checkRoleMW('STAFF', 'ADMIN'), staffController.updatePopup);
+router.delete('/popups/:id', authMW, checkRoleMW('STAFF', 'ADMIN'), staffController.deletePopup);
 router.get('/audit-logs', authMW, checkRoleMW('STAFF', 'ADMIN'), staffController.listAuditLogsHandler);
 
 // مسارات حسابات الإدارة والاستاف

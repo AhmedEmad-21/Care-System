@@ -4,6 +4,7 @@ const Doctor = require('../models/doctorModel');
 const Nurse = require('../models/nurseModel');
 const NursingService = require('../models/nursingServiceModel');
 const NursingPackage = require('../models/nursingPackageModel');
+const PopupBanner = require('../models/popupBannerModel');
 const Booking = require('../models/bookingModel');
 const NursingBooking = require('../models/nursingBookingModel');
 const AuditLog = require('../models/auditLogModel');
@@ -758,6 +759,29 @@ const deleteNursingPackage = asyncHandler(async (req, res) => {
   const pkg = await NursingPackage.findByIdAndDelete(req.params.id);
   if (!pkg) return res.status(404).json({ success: false, message: 'الباقة غير موجودة' });
   return res.json({ success: true, message: 'تم حذف الباقة' });
+});
+
+// ── الإعلانات المنبثقة (Pop-up Banners) ────────────────────────
+const listPopups = asyncHandler(async (req, res) => {
+  const popups = await PopupBanner.find().sort({ sortOrder: 1, createdAt: -1 }).lean();
+  return res.json({ success: true, data: popups });
+});
+
+const createPopup = asyncHandler(async (req, res) => {
+  const popup = await PopupBanner.create(req.body || {});
+  return res.status(201).json({ success: true, data: popup });
+});
+
+const updatePopup = asyncHandler(async (req, res) => {
+  const popup = await PopupBanner.findByIdAndUpdate(req.params.id, req.body || {}, { new: true, runValidators: true });
+  if (!popup) return res.status(404).json({ success: false, message: 'الإعلان غير موجود' });
+  return res.json({ success: true, data: popup });
+});
+
+const deletePopup = asyncHandler(async (req, res) => {
+  const popup = await PopupBanner.findByIdAndDelete(req.params.id);
+  if (!popup) return res.status(404).json({ success: false, message: 'الإعلان غير موجود' });
+  return res.json({ success: true, message: 'تم حذف الإعلان' });
 });
 
 const listAuditLogsHandler = asyncHandler(async (req, res) => {
@@ -1926,6 +1950,7 @@ module.exports = {
   doctorsStatus, nursesStatus, analytics, toggleProviderStatus, createDoctor, updateDoctor, updateNurse, createNurse,
   listNursingServices, createNursingService, updateNursingService,
   listNursingPackages, createNursingPackage, updateNursingPackage, deleteNursingPackage,
+  listPopups, createPopup, updatePopup, deletePopup,
   listAuditLogsHandler, createStaffOrAdmin,
   searchUsersForStaff, listDoctorsForStaff, listNursesForStaff,
   listStaffAccounts,
