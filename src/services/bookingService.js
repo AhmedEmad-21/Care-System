@@ -10,6 +10,8 @@ const { logAuditEvent } = require('./auditLogService');
 const { normalizeGeoPoint } = require('../utils/geoPoint');
 const { sendNotificationToUser } = require('./notificationService');
 const { getTodayDateString } = require('../utils/dateUtils');
+const NursingService = require('../models/nursingServiceModel');
+const { computeFinalPrice } = require('../utils/nursingServicePricing');
 
 const ACTIVE_BOOKING_STATUSES = [BOOKING_STATUSES.PENDING, BOOKING_STATUSES.CONFIRMED];
 
@@ -168,6 +170,9 @@ const createDoctorBooking = async ({
     bookingType: finalBookingType
   });
 
+  const serviceDoc = serviceId ? await NursingService.findById(serviceId).lean() : null;
+  const serviceFinalPrice = serviceDoc ? computeFinalPrice(serviceDoc) : (nurse.servicePrice || 0);
+
   let finalLocation = requestLocation;
   if (!finalLocation || !finalLocation.coordinates) {
     const user = await User.findById(patientId).lean();
@@ -291,7 +296,7 @@ const createNursingBooking = async ({ patientId, nurseId, serviceId, requestLoca
     serviceId,
     requestLocation: normalizeGeoPoint(finalLocation, 'requestLocation'),
     appointmentTime: appointmentTime || null,
-    totalCost: nurse.servicePrice || 0,
+    totalCost: serviceFinalPrice,
     status: BOOKING_STATUSES.PENDING,
   });
 

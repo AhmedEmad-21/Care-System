@@ -2,10 +2,11 @@ const asyncHandler = require('../utils/asyncHandler');
 const NursingService = require('../models/nursingServiceModel');
 const { createNursingBooking } = require('../services/bookingService');
 const { buildNameFilter } = require('../utils/nameSearch');
+const { withPriceFields } = require('../utils/nursingServicePricing');
 
 const list = asyncHandler(async (req, res) => {
-  const services = await NursingService.find({ isActive: true }).lean();
-  return res.json({ success: true, data: services });
+  const services = await NursingService.find({ isActive: true }).sort({ sortOrder: 1, name: 1 }).lean();
+  return res.json({ success: true, data: services.map(withPriceFields) });
 });
 
 const searchByName = asyncHandler(async (req, res) => {
@@ -26,13 +27,13 @@ const searchByName = asyncHandler(async (req, res) => {
   return res.json({
     success: true,
     count: services.length,
-    data: services
+    data: services.map(withPriceFields)
   });
 });
 
 const detail = asyncHandler(async (req, res) => {
   const service = await NursingService.findById(req.params.id).lean();
-  return res.json({ success: true, data: service });
+  return res.json({ success: true, data: withPriceFields(service) });
 });
 
 const book = asyncHandler(async (req, res) => {

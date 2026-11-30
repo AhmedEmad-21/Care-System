@@ -9,6 +9,7 @@ const { BOOKING_STATUSES } = require('../config/constants');
 const { normalizeGeoPoint } = require('../utils/geoPoint');
 const { sendNotificationToUser } = require('./notificationService');
 const { getTodayDateString } = require('../utils/dateUtils');
+const { computeFinalPrice } = require('../utils/nursingServicePricing');
 
 const primaryAddressOf = (user) => {
   const list = Array.isArray(user.addresses) ? user.addresses : [];
@@ -101,7 +102,7 @@ const createNursingRequest = async ({ patientId, serviceId, when, date, addressI
     const booking = await NursingBooking.create({
       patientId, nurseId: nurse._id, serviceId, requestLocation, addressText: addr.text,
       mode: 'now', requestedDate: todayStr, autoAssigned: true, assignedAt: new Date(),
-      totalCost: service.basePrice || 0, status: BOOKING_STATUSES.PENDING,
+      totalCost: computeFinalPrice(service), status: BOOKING_STATUSES.PENDING,
     });
     await notifyNurse(nurse, booking, 'طلب خدمة تمريضية فوري', `طلب جديد رقم #${booking.bookingNumber} قريب منك. برجاء القبول.`);
     return booking;
@@ -111,7 +112,7 @@ const createNursingRequest = async ({ patientId, serviceId, when, date, addressI
   if (date < todayStr) throw new BadRequestError('لا يمكنك الحجز بتاريخ قديم');
   return NursingBooking.create({
     patientId, nurseId: null, serviceId, requestLocation, addressText: addr.text,
-    mode: 'day', requestedDate: date, totalCost: service.basePrice || 0, status: BOOKING_STATUSES.PENDING,
+    mode: 'day', requestedDate: date, totalCost: computeFinalPrice(service), status: BOOKING_STATUSES.PENDING,
   });
 };
 

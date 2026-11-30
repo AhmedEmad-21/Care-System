@@ -11,6 +11,7 @@ const { cancelBooking, cancelBookingByNumber } = require('../services/bookingSer
 const { logAuditEvent, listAuditLogs } = require('../services/auditLogService');
 const { normalizeGeoPoint } = require('../utils/geoPoint');
 const { assignNurseToBooking } = require('../services/nursingDispatchService');
+const { withPriceFields } = require('../utils/nursingServicePricing');
 
 // 1. عرض ومتابعة جميع الحجوزات مع إمكانية الفلترة الشاملة
 const listAllBookings = asyncHandler(async (req, res) => {
@@ -703,14 +704,14 @@ const updateNurse = asyncHandler(async (req, res) => {
 });
 
 const listNursingServices = asyncHandler(async (req, res) => {
-  const services = await NursingService.find().lean();
-  return res.json({ success: true, data: services });
+  const services = await NursingService.find().sort({ sortOrder: 1, name: 1 }).lean();
+  return res.json({ success: true, data: services.map(withPriceFields) });
 });
 
 const createNursingService = asyncHandler(async (req, res) => {
   try {
     const service = await NursingService.create(req.body);
-    return res.status(201).json({ success: true, data: service });
+    return res.status(201).json({ success: true, data: withPriceFields(service) });
   } catch (error) {
     if (error.code === 11000) {
       return res.status(409).json({ success: false, message: 'هذه الخدمة موجودة بالفعل' });
@@ -720,8 +721,8 @@ const createNursingService = asyncHandler(async (req, res) => {
 });
 
 const updateNursingService = asyncHandler(async (req, res) => {
-  const service = await NursingService.findByIdAndUpdate(req.params.id, req.body, { new: true });
-  return res.json({ success: true, data: service });
+  const service = await NursingService.findByIdAndUpdate(req.params.id, req.body, { new: true, runValidators: true });
+  return res.json({ success: true, data: withPriceFields(service) });
 });
 
 const listAuditLogsHandler = asyncHandler(async (req, res) => {
