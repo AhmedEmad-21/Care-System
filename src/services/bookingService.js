@@ -257,10 +257,13 @@ const createNursingBooking = async ({ patientId, nurseId, serviceId, requestLoca
     providerLabel: 'Nurse',
   });
 
-  await assertNoSameDayBooking({
-    patientId,
-    appointmentTime,
-  });
+  // طلب ممرض بعينه بدون موعد محدد ("دلوقتي"): مفيش موعد نتحقق منه
+  if (appointmentTime) {
+    await assertNoSameDayBooking({
+      patientId,
+      appointmentTime,
+    });
+  }
 
   if (appointmentTime && new Date(appointmentTime) < new Date()) {
     throw new BadRequestError('تاريخ/وقت الموعد لا يمكن أن يكون في الماضي');

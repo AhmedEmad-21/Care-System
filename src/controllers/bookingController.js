@@ -46,7 +46,7 @@ const createDoctorBookingHandler = asyncHandler(async (req, res) => {
     .populate('doctorId', DOCTOR_POPULATE_FIELDS)
     .lean();
 
-  return res.status(201).json({ success: true, data: populatedBooking || booking });
+  return res.status(201).json({ success: true, data: sanitizeNursingForPatient(populatedBooking || booking.toObject()) });
 });
 
 const createNursingBookingHandler = asyncHandler(async (req, res) => {
