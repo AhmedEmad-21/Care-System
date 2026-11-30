@@ -132,6 +132,7 @@ const reassignBooking = async (booking) => {
       limit: 5,
       checkHours: booking.mode === 'now',
       period: booking.period || null,
+      timeStr: booking.requestedTime || null,
     });
   }
 

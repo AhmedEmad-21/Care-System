@@ -50,7 +50,7 @@ const isNurseWorkingOn = (nurse, dateStr, day, hhmm = null) => {
   if (!nurse.isAvailable) return false;
   const dayWindow = getDayWindow(nurse, day);
   if (!dayWindow) return false;
-  if (hhmm && hasWeeklySchedule(nurse) && !windowContains(dayWindow, hhmm)) return false;
+  if (hhmm && !windowContains(dayWindow, hhmm)) return false;
   if (Array.isArray(nurse.unavailableDates) && nurse.unavailableDates.includes(dateStr)) return false;
   return true;
 };
@@ -68,7 +68,7 @@ const withinWorkingHours = (nurse, now = new Date()) => {
 };
 
 // أقرب الممرضين المتاحين لموقع معين (مرتبين بالمسافة ثم التقييم)
-const findNearbyAvailableNurses = async ({ location, dateStr, excludeIds = [], limit = 20, checkHours = false, period = null, maxDistanceMeters = null }) => {
+const findNearbyAvailableNurses = async ({ location, dateStr, excludeIds = [], limit = 20, checkHours = false, period = null, maxDistanceMeters = null, timeStr = null }) => {
   const day = new Date(dateStr).getDay();
   const rows = await Nurse.aggregate([
     {
@@ -83,7 +83,7 @@ const findNearbyAvailableNurses = async ({ location, dateStr, excludeIds = [], l
     { $limit: 100 },
   ]);
   return rows
-    .filter((n) => isNurseWorkingOn(n, dateStr, day) && (!checkHours || withinWorkingHours(n)))
+    .filter((n) => isNurseWorkingOn(n, dateStr, day, timeStr) && (!checkHours || withinWorkingHours(n)))
     .sort((a, b) => Math.round(a.distanceMeters / 500) - Math.round(b.distanceMeters / 500) || b.rating - a.rating)
     .slice(0, limit);
 };
@@ -107,7 +107,7 @@ const notifyNurse = async (nurse, booking, title, body) => {
 
 // طلب خدمة تمريض بدون اختيار ممرض.
 // when = 'now': تعيين تلقائي لأقرب ممرض متاح. when = 'day': يُسجل بدون ممرض ويُعيَّن لاحقاً.
-const createNursingRequest = async ({ patientId, serviceId, when, date, addressId, period = null }) => {
+const createNursingRequest = async ({ patientId, serviceId, when, date, addressId, period = null, time = null }) => {
   const user = await User.findById(patientId).lean();
   if (!user) throw new NotFoundError('User not found');
   if (user.accountStatus === 'suspended') throw new BadRequestError('الحساب موقوف');
@@ -163,9 +163,24 @@ const createNursingRequest = async ({ patientId, serviceId, when, date, addressI
 
   if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new BadRequestError('يرجى تحديد يوم الطلب');
   if (date < todayStr) throw new BadRequestError('لا يمكنك الحجز بتاريخ قديم');
+  if (time) {
+    if (!/^([01]\d|2[0-3]):(00|30)$/.test(time)) throw new BadRequestError('الوقت لازم يكون ساعة أو نص ساعة');
+    if (date === todayStr) {
+      const nowHHmm = new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: config.appConfig.timezone });
+      if (time <= nowHHmm) throw new BadRequestError('اختار وقت قادم');
+    }
+    // لازم يكون في ممرض شغال في اليوم ده والوقت ده (من مواعيد عمله) جوه نطاق الخدمة
+    const pricing = await getPricing();
+    const maxM = Number(pricing.autoExpandDistanceKm || pricing.maxNurseDistanceKm || 0) * 1000;
+    const avail = await findNearbyAvailableNurses({
+      location: requestLocation, dateStr: date, timeStr: time, limit: 1,
+      maxDistanceMeters: maxM > 0 ? maxM : null,
+    });
+    if (!avail.length) throw new BadRequestError('مفيش ممرض متاح في الوقت ده، اختار وقت تاني');
+  }
   return NursingBooking.create({
     patientId, nurseId: null, serviceId, requestLocation, addressText: addr.text,
-    mode: 'day', requestedDate: date, period: period || null,
+    mode: 'day', requestedDate: date, requestedTime: time || null, period: period || null,
     totalCost: computeFinalPrice(service), status: BOOKING_STATUSES.PENDING,
   });
 };
@@ -178,8 +193,8 @@ const assignNurseToBooking = async ({ bookingId, nurseId }) => {
   const nurse = await Nurse.findById(nurseId).lean();
   if (!nurse) throw new NotFoundError('Nurse not found');
   const dateStr = booking.requestedDate || getTodayDateString(new Date());
-  if (!isNurseWorkingOn(nurse, dateStr, new Date(dateStr).getDay())) {
-    throw new BadRequestError('الممرض غير متاح في هذا اليوم');
+  if (!isNurseWorkingOn(nurse, dateStr, new Date(dateStr).getDay(), booking.requestedTime || null)) {
+    throw new BadRequestError(booking.requestedTime ? 'الممرض غير متاح في اليوم والوقت ده' : 'الممرض غير متاح في هذا اليوم');
   }
   booking.nurseId = nurse._id;
   booking.assignedAt = new Date();
