@@ -67,6 +67,12 @@ const nursingBookingSchema = new mongoose.Schema(
     declinedAt: { type: Date, default: null },
     declineReason: { type: String, default: null, trim: true },
     reassignCount: { type: Number, default: 0, min: 0 },
+    // إثبات إتمام الزيارة (صور + ملاحظة + تأكيد المريض)
+    completionProofUrls: { type: [String], default: [] },
+    completionNote: { type: String, default: null, trim: true },
+    completedAt: { type: Date, default: null },
+    patientConfirmedAt: { type: Date, default: null },
+    completionVerified: { type: Boolean, default: false },
     serviceId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'NursingService',

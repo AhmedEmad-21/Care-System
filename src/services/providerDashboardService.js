@@ -209,7 +209,7 @@ const scheduleBooking = async ({ userId, bookingId, appointmentTime, status }) =
 };
 
 // 3. تغيير حالة الحجز (مثل مكتمل أو ملغي)
-const updateBookingStatusService = async ({ userId, bookingId, status }) => {
+const updateBookingStatusService = async ({ userId, bookingId, status, proofUrls, completionNote }) => {
   const { providerDoc, field, type } = await getProviderDetails(userId);
 
   let booking = await Booking.findOne({ _id: bookingId, [field]: providerDoc._id });
@@ -218,6 +218,19 @@ const updateBookingStatusService = async ({ userId, bookingId, status }) => {
   }
 
   if (!booking) throw new NotFoundError('الحجز غير موجود أو ليس لديك صلاحية عليه');
+
+  // إثبات الإتمام: الحجز التمريضي مايتمش غير بصورة إثبات واحدة على الأقل
+  if (status === 'completed' && booking.schema && booking.schema.path('completionProofUrls')) {
+    const proofs = Array.isArray(proofUrls)
+      ? proofUrls.filter((u) => typeof u === 'string' && u.trim().length > 0)
+      : [];
+    if (!proofs.length && !(Array.isArray(booking.completionProofUrls) && booking.completionProofUrls.length)) {
+      throw new BadRequestError('لازم ترفع صورة إثبات إتمام الزيارة قبل إغلاق الطلب');
+    }
+    booking.completionProofUrls = proofs.length ? proofs : booking.completionProofUrls;
+    booking.completionNote = (completionNote || '').toString().trim() || booking.completionNote || null;
+    booking.completedAt = new Date();
+  }
 
   booking.status = status;
   await booking.save();
@@ -520,6 +533,19 @@ const getProviderProfileService = async ({ userId }) => {
   return response;
 };
 
+// تأكيد المريض لإتمام الزيارة (بيحوّل الحجز لمُتحقَّق منه)
+const confirmNursingCompletion = async ({ patientId, bookingId }) => {
+  const booking = await NursingBooking.findOne({ _id: bookingId, patientId });
+  if (!booking) throw new NotFoundError('الحجز غير موجود');
+  if (booking.status !== 'completed') {
+    throw new BadRequestError('الحجز لم يكتمل بعد');
+  }
+  booking.patientConfirmedAt = new Date();
+  booking.completionVerified = true;
+  await booking.save();
+  return booking;
+};
+
 module.exports = {
   getProviderBookings,
   scheduleBooking,
@@ -530,5 +556,6 @@ module.exports = {
   getTodayAvailabilityService,
   toggleTodayAvailabilityService,
   updateDescriptionService,
-  getProviderProfileService
+  getProviderProfileService,
+  confirmNursingCompletion
 };

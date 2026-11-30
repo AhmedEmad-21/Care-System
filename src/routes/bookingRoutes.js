@@ -1,5 +1,6 @@
 const express = require('express');
 const authMW = require('../middlewares/authMW');
+const asyncHandler = require('../utils/asyncHandler');
 const validateAjvMW = require('../middlewares/validateAjvMW');
 const bookingCreateSchema = require('../utils/BookingCreateValidate');
 const bookingController = require('../controllers/bookingController');
@@ -26,5 +27,15 @@ router.post('/nursing-request', authMW, validateAjvMW({
 router.get('/my-bookings', authMW, bookingController.myBookings);
 router.get('/my', authMW, bookingController.myBookings);
 router.get('/:id', authMW, bookingController.getBookingByIdHandler);
+
+// تأكيد المريض لإتمام الزيارة التمريضية (إثبات الإتمام)
+router.post('/nursing/:id/confirm-completion', authMW, asyncHandler(async (req, res) => {
+  const { confirmNursingCompletion } = require('../services/providerDashboardService');
+  const booking = await confirmNursingCompletion({
+    patientId: req.user.id || req.user._id,
+    bookingId: req.params.id,
+  });
+  return res.json({ success: true, message: 'تم تأكيد إتمام الزيارة', data: booking });
+}));
 
 module.exports = router;
