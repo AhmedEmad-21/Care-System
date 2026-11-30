@@ -23,6 +23,7 @@ const bookingRoutes = require("./routes/bookingRoutes");
 const aiRoutes = require("./routes/aiRoutes");
 const staffRoutes = require("./routes/staffRoutes");
 const nursingServiceRoutes = require('./routes/nursingServiceRoutes');
+const nursingPackageRoutes = require('./routes/nursingPackageRoutes');
 const reviewRoutes = require('./routes/reviewRoutes');
 const notificationRoutes = require('./routes/notificationRoutes');
 const providerDashboardRoutes = require('./routes/providerDashboardRoutes'); // لوحة تحكم مزودي الخدمة الموحدة
@@ -114,6 +115,7 @@ app.use("/api/users", userAddressRoutes);
 app.use("/api/app-config", appConfigRoutes);
 app.use("/api/staff", staffRoutes);
 app.use("/api/nursing-services", nursingServiceRoutes);
+app.use("/api/nursing-packages", nursingPackageRoutes);
 app.use('/api/reviews', reviewRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/provider-dashboard', providerDashboardRoutes); // ربط مسارات لوحة التحكم

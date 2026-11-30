@@ -3,6 +3,7 @@ const asyncHandler = require('../utils/asyncHandler');
 const Doctor = require('../models/doctorModel');
 const Nurse = require('../models/nurseModel');
 const NursingService = require('../models/nursingServiceModel');
+const NursingPackage = require('../models/nursingPackageModel');
 const Booking = require('../models/bookingModel');
 const NursingBooking = require('../models/nursingBookingModel');
 const AuditLog = require('../models/auditLogModel');
@@ -12,6 +13,7 @@ const { logAuditEvent, listAuditLogs } = require('../services/auditLogService');
 const { normalizeGeoPoint } = require('../utils/geoPoint');
 const { assignNurseToBooking } = require('../services/nursingDispatchService');
 const { withPriceFields } = require('../utils/nursingServicePricing');
+const { withPackagePriceFields } = require('../utils/nursingPackagePricing');
 
 // 1. عرض ومتابعة جميع الحجوزات مع إمكانية الفلترة الشاملة
 const listAllBookings = asyncHandler(async (req, res) => {
@@ -723,6 +725,39 @@ const createNursingService = asyncHandler(async (req, res) => {
 const updateNursingService = asyncHandler(async (req, res) => {
   const service = await NursingService.findByIdAndUpdate(req.params.id, req.body, { new: true, runValidators: true });
   return res.json({ success: true, data: withPriceFields(service) });
+});
+
+// ── باقات التمريض (إدارة من اللوحة) ─────────────────────────────
+const listNursingPackages = asyncHandler(async (req, res) => {
+  const packages = await NursingPackage.find().sort({ sortOrder: 1, name: 1 }).populate('serviceIds').lean();
+  return res.json({ success: true, data: packages.map((p) => withPackagePriceFields(p, p.serviceIds)) });
+});
+
+const createNursingPackage = asyncHandler(async (req, res) => {
+  try {
+    const pkg = await NursingPackage.create(req.body);
+    const populated = await NursingPackage.findById(pkg._id).populate('serviceIds').lean();
+    return res.status(201).json({ success: true, data: withPackagePriceFields(populated, populated.serviceIds) });
+  } catch (error) {
+    if (error.code === 11000) {
+      return res.status(409).json({ success: false, message: 'هذه الباقة موجودة بالفعل' });
+    }
+    throw error;
+  }
+});
+
+const updateNursingPackage = asyncHandler(async (req, res) => {
+  const pkg = await NursingPackage.findByIdAndUpdate(req.params.id, req.body, { new: true, runValidators: true })
+    .populate('serviceIds')
+    .lean();
+  if (!pkg) return res.status(404).json({ success: false, message: 'الباقة غير موجودة' });
+  return res.json({ success: true, data: withPackagePriceFields(pkg, pkg.serviceIds) });
+});
+
+const deleteNursingPackage = asyncHandler(async (req, res) => {
+  const pkg = await NursingPackage.findByIdAndDelete(req.params.id);
+  if (!pkg) return res.status(404).json({ success: false, message: 'الباقة غير موجودة' });
+  return res.json({ success: true, message: 'تم حذف الباقة' });
 });
 
 const listAuditLogsHandler = asyncHandler(async (req, res) => {
@@ -1890,6 +1925,7 @@ module.exports = {
   getProviderFinancialSummary, updateBookingByAdmin, providerAvailability,
   doctorsStatus, nursesStatus, analytics, toggleProviderStatus, createDoctor, updateDoctor, updateNurse, createNurse,
   listNursingServices, createNursingService, updateNursingService,
+  listNursingPackages, createNursingPackage, updateNursingPackage, deleteNursingPackage,
   listAuditLogsHandler, createStaffOrAdmin,
   searchUsersForStaff, listDoctorsForStaff, listNursesForStaff,
   listStaffAccounts,

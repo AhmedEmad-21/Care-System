@@ -6,6 +6,7 @@ const doctorCreateSchema = require('../utils/staffDoctorCreateValidate');
 const doctorUpdateSchema = require('../utils/staffDoctorUpdateValidate');
 const nurseUpdateSchema = require('../utils/staffNurseUpdateValidate');
 const nursingServiceSchema = require('../utils/staffNursingServiceValidate');
+const nursingPackageSchema = require('../utils/staffNursingPackageValidate');
 const staffAccountSchema = require('../utils/staffAccountCreateValidate');
 const staffController = require('../controllers/staffController');
 
@@ -70,6 +71,10 @@ router.patch('/nurses/:id', authMW, checkRoleMW('STAFF', 'ADMIN'), validateAjvMW
 router.get('/nursing-services', authMW, checkRoleMW('STAFF', 'ADMIN'), staffController.listNursingServices);
 router.post('/nursing-services', authMW, checkRoleMW('STAFF', 'ADMIN'), validateAjvMW(nursingServiceSchema), staffController.createNursingService);
 router.patch('/nursing-services/:id', authMW, checkRoleMW('STAFF', 'ADMIN'), validateAjvMW(nursingServiceSchema), staffController.updateNursingService);
+router.get('/nursing-packages', authMW, checkRoleMW('STAFF', 'ADMIN'), staffController.listNursingPackages);
+router.post('/nursing-packages', authMW, checkRoleMW('STAFF', 'ADMIN'), validateAjvMW(nursingPackageSchema), staffController.createNursingPackage);
+router.patch('/nursing-packages/:id', authMW, checkRoleMW('STAFF', 'ADMIN'), validateAjvMW(nursingPackageSchema), staffController.updateNursingPackage);
+router.delete('/nursing-packages/:id', authMW, checkRoleMW('STAFF', 'ADMIN'), staffController.deleteNursingPackage);
 router.get('/audit-logs', authMW, checkRoleMW('STAFF', 'ADMIN'), staffController.listAuditLogsHandler);
 
 // مسارات حسابات الإدارة والاستاف
