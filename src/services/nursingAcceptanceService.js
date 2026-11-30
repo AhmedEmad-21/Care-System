@@ -94,7 +94,7 @@ const acceptBooking = async ({ nurseId, bookingId }) => {
   await notifyPatient(
     booking,
     'تم قبول طلبك',
-    `الممرض قبل طلبك #${booking.bookingNumber || ''}. هيتواصل معاك لتأكيد الموعد.`
+    `الممرض قبل طلبك #${booking.bookingNumber || ''}.`
   );
   return booking;
 };
