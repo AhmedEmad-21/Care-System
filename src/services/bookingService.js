@@ -12,6 +12,7 @@ const { sendNotificationToUser } = require('./notificationService');
 const { getTodayDateString } = require('../utils/dateUtils');
 const NursingService = require('../models/nursingServiceModel');
 const { computeFinalPrice } = require('../utils/nursingServicePricing');
+const { getPricing, computeDistanceFee } = require('./appSettingsService');
 
 const ACTIVE_BOOKING_STATUSES = [BOOKING_STATUSES.PENDING, BOOKING_STATUSES.CONFIRMED];
 
@@ -290,13 +291,35 @@ const createNursingBooking = async ({ patientId, nurseId, serviceId, requestLoca
     throw new BadRequestError('مطلوب تحديد الموقع لإرسال الممرض ولا يوجد موقع مسجل للحساب');
   }
 
+  // طلب ممرض بعينه (من البحث بالاسم): الممرض لازم يكون متاح، والسعر = الخدمة + رسوم الانتقال
+  if (!nurse.isAvailable) {
+    throw new BadRequestError('الممرض غير متاح حالياً');
+  }
+  const serviceDoc = serviceId ? await NursingService.findById(serviceId).lean() : null;
+  if (!serviceDoc || serviceDoc.isActive === false) throw new NotFoundError('الخدمة غير متاحة');
+  const normalizedLocation = normalizeGeoPoint(finalLocation, 'requestLocation');
+  const toRad = (d) => (d * Math.PI) / 180;
+  let distanceMeters = 0;
+  if (nurse.location && Array.isArray(nurse.location.coordinates)) {
+    const [lng1, lat1] = nurse.location.coordinates;
+    const [lng2, lat2] = normalizedLocation.coordinates;
+    const a = Math.sin(toRad(lat2 - lat1) / 2) ** 2
+      + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(toRad(lng2 - lng1) / 2) ** 2;
+    distanceMeters = Math.round(6371000 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+  }
+  const pricing = await getPricing();
+  const distanceFee = computeDistanceFee(distanceMeters, pricing);
+  const serviceFinalPrice = computeFinalPrice(serviceDoc);
+
   const booking = await NursingBooking.create({
     patientId,
     nurseId,
     serviceId,
-    requestLocation: normalizeGeoPoint(finalLocation, 'requestLocation'),
+    requestLocation: normalizedLocation,
     appointmentTime: appointmentTime || null,
-    totalCost: serviceFinalPrice,
+    distanceFee,
+    distanceMeters,
+    totalCost: serviceFinalPrice + distanceFee,
     status: BOOKING_STATUSES.PENDING,
   });
 
