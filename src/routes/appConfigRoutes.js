@@ -3,7 +3,7 @@ const authMW = require('../middlewares/authMW');
 const checkRoleMW = require('../middlewares/checkRoleMW');
 const asyncHandler = require('../utils/asyncHandler');
 const PopupBanner = require('../models/popupBannerModel');
-const { getFeatureFlags, setFeatureFlags } = require('../services/appSettingsService');
+const { getFeatureFlags, setFeatureFlags, getPricing, setPricing } = require('../services/appSettingsService');
 
 const router = express.Router();
 
@@ -30,6 +30,16 @@ router.get('/popups', asyncHandler(async (req, res) => {
     ],
   }).sort({ sortOrder: 1, createdAt: -1 }).lean();
   return res.json({ success: true, data: popups });
+}));
+
+router.get('/pricing', asyncHandler(async (req, res) => {
+  const pricing = await getPricing();
+  return res.json({ success: true, data: pricing });
+}));
+
+router.patch('/pricing', authMW, checkRoleMW('STAFF', 'ADMIN'), asyncHandler(async (req, res) => {
+  const pricing = await setPricing(req.body || {});
+  return res.json({ success: true, data: pricing });
 }));
 
 module.exports = router;

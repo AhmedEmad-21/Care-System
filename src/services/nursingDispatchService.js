@@ -10,6 +10,7 @@ const { normalizeGeoPoint } = require('../utils/geoPoint');
 const { sendNotificationToUser } = require('./notificationService');
 const { getTodayDateString } = require('../utils/dateUtils');
 const { computeFinalPrice } = require('../utils/nursingServicePricing');
+const { getPricing, computeDistanceFee } = require('./appSettingsService');
 
 const primaryAddressOf = (user) => {
   const list = Array.isArray(user.addresses) ? user.addresses : [];
@@ -58,14 +59,14 @@ const withinWorkingHours = (nurse, now = new Date()) => {
 };
 
 // أقرب الممرضين المتاحين لموقع معين (مرتبين بالمسافة ثم التقييم)
-const findNearbyAvailableNurses = async ({ location, dateStr, excludeIds = [], limit = 20, checkHours = false, period = null }) => {
+const findNearbyAvailableNurses = async ({ location, dateStr, excludeIds = [], limit = 20, checkHours = false, period = null, maxDistanceMeters = null }) => {
   const day = new Date(dateStr).getDay();
   const rows = await Nurse.aggregate([
     {
       $geoNear: {
         near: location,
         distanceField: 'distanceMeters',
-        maxDistance: config.securityConfig.geoSearchRadiusMeters,
+        maxDistance: maxDistanceMeters || config.securityConfig.geoSearchRadiusMeters,
         spherical: true,
         query: { isAvailable: true, _id: { $nin: excludeIds.map((i) => new mongoose.Types.ObjectId(String(i))) } },
       },
@@ -117,12 +118,28 @@ const createNursingRequest = async ({ patientId, serviceId, when, date, addressI
   const todayStr = getTodayDateString(new Date());
 
   if (when === 'now') {
-    const [nurse] = await findNearbyAvailableNurses({ location: requestLocation, dateStr: todayStr, checkHours: true, limit: 1 });
+    const pricing = await getPricing();
+    const maxMeters = Number(pricing.maxNurseDistanceKm || 0) * 1000;
+    let [nurse] = await findNearbyAvailableNurses({
+      location: requestLocation, dateStr: todayStr, checkHours: true, limit: 1,
+      period, maxDistanceMeters: maxMeters > 0 ? maxMeters : null,
+    });
+    if (!nurse && Number(pricing.autoExpandDistanceKm || 0) > Number(pricing.maxNurseDistanceKm || 0)) {
+      [nurse] = await findNearbyAvailableNurses({
+        location: requestLocation, dateStr: todayStr, checkHours: true, limit: 1,
+        period, maxDistanceMeters: Number(pricing.autoExpandDistanceKm) * 1000,
+      });
+    }
     if (!nurse) throw new BadRequestError('لا يوجد ممرض متاح الآن. يمكنك طلب الخدمة ليوم آخر');
+    const distanceFee = computeDistanceFee(nurse.distanceMeters, pricing);
+    const beyondLimit = Number(nurse.distanceMeters || 0) > (Number(pricing.maxNurseDistanceKm || 0) * 1000);
+    const nurseBonus = beyondLimit ? Number(pricing.defaultNurseBonus || 0) : 0;
     const booking = await NursingBooking.create({
       patientId, nurseId: nurse._id, serviceId, requestLocation, addressText: addr.text,
       mode: 'now', requestedDate: todayStr, autoAssigned: true, assignedAt: new Date(),
-      totalCost: computeFinalPrice(service), status: BOOKING_STATUSES.PENDING,
+      distanceFee, distanceMeters: Math.round(Number(nurse.distanceMeters || 0)), nurseBonus,
+      totalCost: computeFinalPrice(service) + distanceFee,
+      status: BOOKING_STATUSES.PENDING,
     });
     await notifyNurse(nurse, booking, 'طلب خدمة تمريضية فوري', `طلب جديد رقم #${booking.bookingNumber} قريب منك. برجاء القبول.`);
     return booking;

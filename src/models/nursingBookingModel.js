@@ -42,6 +42,10 @@ const nursingBookingSchema = new mongoose.Schema(
       default: null,
       index: true,
     },
+    // رسوم الانتقال حسب المسافة (من إعدادات اللوحة) والمسافة الفعلية
+    distanceFee: { type: Number, default: 0, min: 0 },
+    distanceMeters: { type: Number, default: null },
+    nurseBonus: { type: Number, default: 0, min: 0 },
     // الفترة المطلوبة للزيارة (صباحي/مسائي/ليلي) — اختياري
     period: { type: String, default: null, trim: true },
     // now = طلب فوري بتعيين تلقائي لأقرب ممرض، day = طلب ليوم آخر بتعيين لاحق

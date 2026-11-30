@@ -2,6 +2,7 @@ const AppSetting = require('../models/appSettingModel');
 const envFlags = require('../config/featureFlags');
 
 const FEATURES_KEY = 'featureFlags';
+const PRICING_KEY = 'pricingSettings';
 
 const DEFAULT_FEATURES = {
   doctorsEnabled: Boolean(envFlags.doctorsEnabled),
@@ -34,4 +35,46 @@ const setFeatureFlags = async (patch) => {
   return next;
 };
 
-module.exports = { DEFAULT_FEATURES, getFeatureFlags, setFeatureFlags };
+const DEFAULT_PRICING = {
+  distanceFeePerKm: 5,
+  freeKm: 0,
+  maxNurseDistanceKm: 5,
+  autoExpandDistanceKm: 10,
+  defaultNurseBonus: 0,
+};
+
+const getPricing = async () => {
+  const doc = await AppSetting.findOne({ key: PRICING_KEY }).lean();
+  const stored = (doc && doc.value) || {};
+  const merged = { ...DEFAULT_PRICING };
+  Object.keys(DEFAULT_PRICING).forEach((k) => {
+    if (typeof stored[k] === 'number' && stored[k] >= 0) merged[k] = stored[k];
+  });
+  return merged;
+};
+
+const setPricing = async (patch) => {
+  const current = await getPricing();
+  const next = { ...current };
+  Object.keys(DEFAULT_PRICING).forEach((k) => {
+    if (typeof (patch || {})[k] === 'number' && patch[k] >= 0) next[k] = patch[k];
+  });
+  await AppSetting.findOneAndUpdate(
+    { key: PRICING_KEY },
+    { key: PRICING_KEY, value: next },
+    { upsert: true, new: true, setDefaultsOnInsert: true }
+  );
+  return next;
+};
+
+const computeDistanceFee = (distanceMeters, pricing) => {
+  const p = pricing || DEFAULT_PRICING;
+  const km = Math.max(0, Number(distanceMeters || 0) / 1000);
+  const chargeable = Math.max(0, km - Number(p.freeKm || 0));
+  return Math.max(0, Math.round(chargeable * Number(p.distanceFeePerKm || 0)));
+};
+
+module.exports = {
+  DEFAULT_FEATURES, getFeatureFlags, setFeatureFlags,
+  DEFAULT_PRICING, getPricing, setPricing, computeDistanceFee,
+};
