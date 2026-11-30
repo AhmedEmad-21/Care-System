@@ -114,6 +114,53 @@ r=await call('GET','/api/staff/bookings?governorateId='+fay._id,A);T('staff book
 r=await call('PATCH','/api/staff/nurses/'+nA.n._id,A,{governorateId:'000000000000000000000000'});T('staff nurse update rejects unknown governorate',r.s===404,'s='+r.s);
 r=await call('PATCH','/api/staff/nurses/'+nA.n._id,A,{governorateId:String(giza._id)});T('staff can change a nurse governorate',r.s===200&&String(r.j.data.governorateId)===String(giza._id));
 r=await call('PATCH','/api/nurses/'+nA.n._id,nA.t,{governorateId:String(fay._id)});T('a nurse cannot change own governorate (field ignored)',String((await Nurse.findById(nA.n._id).lean()).governorateId)===String(giza._id),'s='+r.s);
+
+// ===== direct-API bypass attempts (the legacy path is NOT treated as isolation) =====
+await NB.deleteMany({});
+const bp=await mkUser('Patient',4,0);const BP=tokOf(bp);
+await call('PUT','/api/governorates/me',BP,{governorateId:String(fay._id)});
+const bAddr=String((await User.findById(bp._id).lean()).addresses[0]._id);
+await call('PATCH','/api/users/addresses/'+bAddr+'/governorate',BP,{governorateId:String(fay._id)});
+await Nurse.updateOne({_id:nA.n._id},{governorateId:giza._id});
+const sendNow=(tok,extra={})=>call('POST','/api/bookings/nursing-request',tok,{serviceId:String(svc._id),when:'now',...extra});
+// 1. body override of governorate / nurse
+r=await sendNow(BP,{governorateId:String(giza._id),nurseId:String(nB.n._id)});
+let bb=await NB.findOne({patientId:bp._id}).lean();
+T('body governorateId/nurseId cannot override the account scope',!bb||(String(bb.governorateId)===String(fay._id)&&String(bb.nurseId||'')!==String(nB.n._id)),'s='+r.s);
+await NB.deleteMany({});
+// 2. profile update cannot clear or switch governorate (mass assignment)
+r=await call('PATCH','/api/auth/profile',BP,{governorateId:String(giza._id)});
+T('profile PATCH cannot switch governorate',String((await User.findById(bp._id).lean()).governorateId)===String(fay._id),'s='+r.s);
+r=await call('PATCH','/api/auth/profile',BP,{governorateId:null});
+T('profile PATCH cannot clear governorate',String((await User.findById(bp._id).lean()).governorateId)===String(fay._id),'s='+r.s);
+// 3. cannot select a non-existent / malformed governorate
+r=await call('PUT','/api/governorates/me',BP,{governorateId:'zzz'});T('invalid governorate id rejected',r.s===400||r.s===404,'s='+r.s);
+r=await call('PUT','/api/governorates/me',BP,{governorateId:'000000000000000000000000'});T('unknown governorate id rejected',r.s===404);
+// 4. cannot set another user address governorate
+const other=await mkUser('Patient',5,0);const OP=tokOf(other);
+r=await call('PATCH','/api/users/addresses/'+bAddr+'/governorate',OP,{governorateId:String(giza._id)});
+T("cannot edit someone else's address governorate",r.s>=400&&String((await User.findById(bp._id).lean()).addresses[0].governorateId)===String(fay._id),'s='+r.s);
+// 5. patient/nurse cannot use staff governorate endpoints
+for(const [m,u,b] of [['GET','/api/staff/governorates'],['POST','/api/staff/governorates/assign',{governorateId:String(fay._id),patientIds:[String(bp._id)]}],['PATCH','/api/staff/governorates/'+fay._id,{isActive:false}],['GET','/api/staff/governorates/review']]){
+  const a=await call(m,u,BP,b),n=await call(m,u,nA.t,b);
+  T('non-staff blocked on '+m+' '+u,a.s===403&&n.s===403,a.s+'/'+n.s);
+}
+// 6. nurse in other governorate cannot be picked even when the nurse is the only one in range
+await Nurse.updateMany({governorateId:fay._id},{isAvailable:false});
+r=await sendNow(BP);bb=await NB.findOne({patientId:bp._id}).lean();
+T('no Fayoum nurse available: request does not leak to another governorate',!bb||!bb.nurseId||String(bb.governorateId)===String(fay._id)&&![nB.n._id,nA.n._id].map(String).includes(String(bb.nurseId)),'s='+r.s);
+await Nurse.updateMany({},{isAvailable:true});await NB.deleteMany({});
+// 7. unclassified patient: documented preparation-mode behaviour, and enforced mode blocks it
+r=await sendNow(PL);T('PREP MODE: unclassified patient still served (legacy, not isolation)',r.s===201,'s='+r.s);await NB.deleteMany({});
+const env2={...env,PORT:'4101',GOVERNORATES_ENFORCED:'true'};
+const srv2=spawn('node',['src/app.js'],{cwd:path,env:env2});await new Promise(r=>setTimeout(r,5000));
+const call2=async(m,u,tok,body)=>{const x=await fetch('http://localhost:4101'+u,{method:m,headers:{'content-type':'application/json',authorization:'Bearer '+tok},body:body?JSON.stringify(body):undefined});let j={};try{j=await x.json()}catch(e){}return{s:x.status,j}};
+r=await call2('POST','/api/bookings/nursing-request',PL,{serviceId:String(svc._id),when:'now'});
+T('ENFORCED MODE: unclassified patient blocked with a clear message',r.s===400&&/محافظتك/.test(r.j.message||''),'s='+r.s+' '+(r.j.message||''));
+T('ENFORCED MODE: no booking created',(await NB.countDocuments({patientId:legacy._id}))===0);
+r=await call2('POST','/api/bookings/nursing',PL,{serviceId:String(svc._id),requestLocation:pt(0),nurseId:String(nB.n._id)});
+T('ENFORCED MODE: specific-nurse booking by unclassified patient blocked',r.s===400,'s='+r.s);
+srv2.kill();
 // pricing untouched
 T('pricing endpoint unchanged (30 fixed visit fee)',(await call('GET','/api/app-config/pricing')).j.data.patientVisitFee===30);
 console.log('\nTOTAL',results.length,'PASS',results.filter(x=>x.ok).length,'FAIL',results.filter(x=>!x.ok).length);

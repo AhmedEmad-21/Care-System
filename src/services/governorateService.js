@@ -26,7 +26,12 @@ const getGovernorateOrThrow = async (id) => {
 // نطاق المحافظة للمريض: لو المريض ما اختارش محافظة (نسخة قديمة من التطبيق) بنرجع null ونكمل بالسلوك القديم.
 // لو اختار: المحافظة لازم تكون موجودة ومفعّلة، وعنوان الحجز لازم يكون في نفس المحافظة (من غير تحويل تلقائي).
 const resolvePatientScope = async ({ user, address = null }) => {
-  if (!user || !user.governorateId) return null;
+  if (!user) return null;
+  if (!user.governorateId) {
+    // مرحلة التحضير: الحساب غير المصنف يشتغل بالسلوك القديم. مرحلة التفعيل: GOVERNORATES_ENFORCED=true بتلزم اختيار محافظة.
+    if (process.env.GOVERNORATES_ENFORCED === 'true') throw new BadRequestError('اختار محافظتك أولاً قبل الحجز');
+    return null;
+  }
   const gov = await Governorate.findById(user.governorateId).lean();
   if (!gov) throw new BadRequestError('محافظتك المختارة غير موجودة، اختار محافظة من جديد');
   if (!gov.isActive) throw new BadRequestError(`الخدمة غير متاحة حاليًا في محافظة ${gov.name}`);
