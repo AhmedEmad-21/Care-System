@@ -33,6 +33,7 @@ const savedAddressSchema = new mongoose.Schema(
         text: { type: String, required: true, trim: true },
         location: { type: geoPointSchema, default: null },
         isPrimary: { type: Boolean, default: false },
+        governorateId: { type: mongoose.Schema.Types.ObjectId, ref: 'Governorate', default: null },
     },
     { timestamps: true }
 );
@@ -87,6 +88,8 @@ const userSchema = new mongoose.Schema(
             type: [savedAddressSchema],
             default: [],
         },
+        // محافظة المريض المختارة (اختياري: لو فاضي بنشتغل بالسلوك القديم بدون نطاق)
+        governorateId: { type: mongoose.Schema.Types.ObjectId, ref: 'Governorate', default: null, index: true },
         accountStatus: {
             type: String,
             enum: accountStatuses,

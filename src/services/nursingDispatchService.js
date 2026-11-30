@@ -1,5 +1,6 @@
 const { signQuote, readQuote, lockPrice, updateActualDistance } = require('../utils/lockedNursingPrice');
 const mongoose = require('mongoose');
+const { resolvePatientScope } = require('./governorateService');
 const Nurse = require('../models/nurseModel');
 const NursingBooking = require('../models/nursingBookingModel');
 const NursingService = require('../models/nursingServiceModel');
@@ -30,7 +31,7 @@ const primaryAddressOf = (user) => {
   const list = Array.isArray(user.addresses) ? user.addresses : [];
   const primary = list.find((a) => a.isPrimary) || list[0];
   if (primary && primary.location && Array.isArray(primary.location.coordinates)) {
-    return { text: primary.text, location: primary.location };
+    return { text: primary.text, location: primary.location, governorateId: primary.governorateId || null };
   }
   if (user.location && Array.isArray(user.location.coordinates)) {
     return { text: user.address, location: user.location };
@@ -80,7 +81,7 @@ const withinWorkingHours = (nurse, now = new Date()) => {
 };
 
 // أقرب الممرضين المتاحين لموقع معين (مرتبين بالمسافة ثم التقييم)
-const findNearbyAvailableNurses = async ({ location, dateStr, excludeIds = [], limit = 20, checkHours = false, period = null, maxDistanceMeters = null, timeStr = null }) => {
+const findNearbyAvailableNurses = async ({ location, dateStr, excludeIds = [], limit = 20, checkHours = false, period = null, maxDistanceMeters = null, timeStr = null, governorateId = null }) => {
   const day = new Date(dateStr).getDay();
   const rows = await Nurse.aggregate([
     {
@@ -89,7 +90,7 @@ const findNearbyAvailableNurses = async ({ location, dateStr, excludeIds = [], l
         distanceField: 'distanceMeters',
         maxDistance: maxDistanceMeters || config.securityConfig.geoSearchRadiusMeters,
         spherical: true,
-        query: { isAvailable: true, _id: { $nin: excludeIds.map((i) => new mongoose.Types.ObjectId(String(i))) } },
+        query: { isAvailable: true, ...(governorateId ? { governorateId: new mongoose.Types.ObjectId(String(governorateId)) } : {}), _id: { $nin: excludeIds.map((i) => new mongoose.Types.ObjectId(String(i))) } },
       },
     },
     { $limit: 100 },
@@ -153,11 +154,14 @@ const createNursingRequest = async ({ patientId, serviceId, packageId, when, dat
   let addr = null;
   if (addressId) {
     const a = (user.addresses || []).find((x) => String(x._id) === String(addressId));
-    if (a && a.location) addr = { text: a.text, location: a.location };
+    if (a && a.location) addr = { text: a.text, location: a.location, governorateId: a.governorateId || null };
   }
   addr = addr || primaryAddressOf(user);
   if (!addr) throw new BadRequestError('يرجى إضافة عنوان وتحديده على الخريطة أولاً');
 
+  // نطاق المحافظة (لو المريض اختار محافظة): الخدمة مفعّلة + عنوان الحجز في نفس المحافظة
+  const govScope = await resolvePatientScope({ user, address: addr });
+  const governorateId = govScope ? govScope._id : null;
   const requestLocation = normalizeGeoPoint(addr.location, 'requestLocation');
   const todayStr = getTodayDateString(new Date());
 
@@ -168,12 +172,12 @@ const createNursingRequest = async ({ patientId, serviceId, packageId, when, dat
     const maxMeters = Number(pricing.maxNurseDistanceKm || 0) * 1000;
     let [nurse] = await findNearbyAvailableNurses({
       location: requestLocation, dateStr: todayStr, checkHours: true, limit: 1,
-      period, maxDistanceMeters: maxMeters > 0 ? maxMeters : null,
+      period, maxDistanceMeters: maxMeters > 0 ? maxMeters : null, governorateId,
     });
     if (!nurse && Number(pricing.autoExpandDistanceKm || 0) > Number(pricing.maxNurseDistanceKm || 0)) {
       [nurse] = await findNearbyAvailableNurses({
         location: requestLocation, dateStr: todayStr, checkHours: true, limit: 1,
-        period, maxDistanceMeters: Number(pricing.autoExpandDistanceKm) * 1000,
+        period, maxDistanceMeters: Number(pricing.autoExpandDistanceKm) * 1000, governorateId,
       });
     }
     if (!nurse) throw new BadRequestError('لا يوجد ممرض متاح الآن. يمكنك طلب الخدمة ليوم آخر');
@@ -188,7 +192,7 @@ const createNursingRequest = async ({ patientId, serviceId, packageId, when, dat
     lockPrice(priceFields, lockedQuote ? lockedQuote.servicePrice : computeFinalPrice(service), lockedQuote ? lockedQuote.distanceFee : pricing.patientVisitFee, lockedQuote ? lockedQuote.kmPct : pricing.kmCommissionPct);
     priceFields.platformDistanceSubsidy = Math.max(0, distanceFee - priceFields.patientDistanceFee);
     const booking = await NursingBooking.create({
-      patientId, nurseId: nurse._id, serviceId, ...packageFields, requestLocation, addressText: addr.text,
+      patientId, nurseId: nurse._id, serviceId, ...packageFields, requestLocation, addressText: addr.text, governorateId,
       mode: 'now', requestedDate: todayStr, autoAssigned: true, assignedAt: new Date(),
       distanceFee, distanceMeters: Math.round(Number(nurse.distanceMeters || 0)), nurseBonus,
       totalCost: computeFinalPrice(service) + distanceFee,
@@ -219,7 +223,7 @@ const createNursingRequest = async ({ patientId, serviceId, packageId, when, dat
     const maxM = Number(pricing.autoExpandDistanceKm || pricing.maxNurseDistanceKm || 0) * 1000;
     const avail = await findNearbyAvailableNurses({
       location: requestLocation, dateStr: date, timeStr: time, limit: 1,
-      maxDistanceMeters: maxM > 0 ? maxM : null,
+      maxDistanceMeters: maxM > 0 ? maxM : null, governorateId,
     });
     if (!avail.length) throw new BadRequestError('مفيش ممرض متاح في الوقت ده، اختار وقت تاني');
     dayEstimatedFee = computeDistanceFee(avail[0].distanceMeters, pricing);
@@ -229,7 +233,7 @@ const createNursingRequest = async ({ patientId, serviceId, packageId, when, dat
   lockPrice(dayFields, lockedQuote ? lockedQuote.servicePrice : computeFinalPrice(service), lockedQuote ? lockedQuote.distanceFee : dayPricing.patientVisitFee, lockedQuote ? lockedQuote.kmPct : dayPricing.kmCommissionPct);
   if (quoteOnly) return { servicePrice: dayFields.servicePriceSnapshot, distanceFee: dayFields.patientDistanceFee, totalCost: dayFields.totalCost, quoteToken: signQuote({ ...scope, servicePrice: dayFields.servicePriceSnapshot, distanceFee: dayFields.patientDistanceFee, kmPct: dayFields.kmCommissionPctSnapshot }) };
   return NursingBooking.create({
-    patientId, nurseId: null, serviceId, ...packageFields, requestLocation, addressText: addr.text,
+    patientId, nurseId: null, serviceId, ...packageFields, requestLocation, addressText: addr.text, governorateId,
     mode: 'day', requestedDate: date, requestedTime: time || null, period: period || null,
     totalCost: computeFinalPrice(service), status: BOOKING_STATUSES.PENDING, ...dayFields,
   });
@@ -242,6 +246,10 @@ const assignNurseToBooking = async ({ bookingId, nurseId }) => {
   if (booking.status !== BOOKING_STATUSES.PENDING) throw new BadRequestError('لا يمكن تعيين ممرض لحجز غير معلق');
   const nurse = await Nurse.findById(nurseId).lean();
   if (!nurse) throw new NotFoundError('Nurse not found');
+  // طلب مقيّد بمحافظة: التعيين اليدوي لازم يكون لممرض نفس المحافظة
+  if (booking.governorateId && String(nurse.governorateId || '') !== String(booking.governorateId)) {
+    throw new BadRequestError('الممرض ده مش في نفس محافظة الطلب');
+  }
   const dateStr = booking.requestedDate || getTodayDateString(new Date());
   if (!isNurseWorkingOn(nurse, dateStr, new Date(dateStr).getDay(), booking.requestedTime || null)) {
     throw new BadRequestError(booking.requestedTime ? 'الممرض غير متاح في اليوم والوقت ده' : 'الممرض غير متاح في هذا اليوم');

@@ -17,3 +17,13 @@ Scope: nursing is enabled. Doctors and AI stay behind feature flags (`src/config
 
 ## Not implemented yet
 - Governorate scoping (nurse governorate, patient governorate selection, per-governorate filtering). Pending scope approval.
+
+## المحافظات (Governorates)
+- الفيوم هي المحافظة الافتراضية (seed تلقائي). الأدمن يضيف محافظات ويفتح/يقفل أي واحدة من `/api/staff/governorates`.
+- القفل يمنع الطلبات الجديدة فقط، والحجوزات القديمة تكمل.
+- كل ممرض له محافظة خدمة واحدة. المريض يختار محافظته ويقدر يغيرها (`PUT /api/governorates/me`).
+- التوزيع (تلقائي، إعادة تعيين بعد الرفض، تعيين الأدمن، ممرض محدد) بيفضل داخل محافظة الطلب.
+- لو عنوان الحجز في محافظة غير المختارة: الحجز يتمنع برسالة، من غير تحويل تلقائي.
+- الأسعار والخدمات والباقات موحدة. رسوم الزيارة 30 وبونص الكيلو 5 جنيه/كم بعد 5 كم من غير تغيير.
+- توافق مع النسخ القديمة: لو المريض ما اختارش محافظة، السلوك القديم كما هو.
+- البيانات القديمة ما بتتنقل تلقائي: `GET /api/staff/governorates/review` يعرض غير المربوط، و`POST /api/staff/governorates/assign` يربطه بقرار الأدمن.

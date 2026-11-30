@@ -32,6 +32,7 @@ module.exports = {
         maximum: 6 
       } 
     },
-    description: { type: 'string' }
+    description: { type: 'string' },
+    governorateId: { type: 'string', minLength: 1 }
   }
 };

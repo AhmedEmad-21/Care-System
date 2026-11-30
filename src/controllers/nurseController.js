@@ -12,6 +12,13 @@ const {
 
 const { getTodayDateString } = require('../utils/dateUtils');
 
+// فلتر محافظة اختياري (?governorateId=). قيمة غير صالحة = مفيش نتايج (مش تجاهل الفلتر).
+const govQuery = (req) => {
+  const g = req.query && req.query.governorateId;
+  if (!g) return {};
+  return mongoose.Types.ObjectId.isValid(String(g)) ? { governorateId: new mongoose.Types.ObjectId(String(g)) } : { governorateId: null, _id: null };
+};
+
 const formatNurse = (doc) => {
   if (!doc) return doc;
   const todayStr = getTodayDateString();
@@ -39,6 +46,7 @@ const listNurses = asyncHandler(async (req, res) => {
 
   const filter = {
     isAvailable: true,
+    ...govQuery(req),
     offDays: { $ne: targetDay },
     unavailableDates: { $ne: targetDateStr }
   };
@@ -120,6 +128,7 @@ const listNursesByService = asyncHandler(async (req, res) => {
   
   const query = {
     isAvailable: true,
+    ...govQuery(req),
     offDays: { $ne: dayOfWeek },
     unavailableDates: { $ne: targetDateStr }
   };
@@ -158,6 +167,7 @@ const searchNursesByName = asyncHandler(async (req, res) => {
   const nurseFilter = withOptionalDateFilter(
     {
       isAvailable: true,
+      ...govQuery(req),
       ...nameFilter
     },
     date
@@ -181,6 +191,7 @@ const filterNurses = asyncHandler(async (req, res) => {
 
   let query = {
     isAvailable: true,
+    ...govQuery(req),
     offDays: { $ne: dayOfWeek },
     unavailableDates: { $ne: targetDateStr }
   };

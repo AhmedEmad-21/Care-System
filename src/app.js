@@ -113,6 +113,7 @@ app.use("/api/bookings", bookingRoutes);
 if (featureFlags.aiEnabled) app.use("/api/ai", aiRoutes);
 app.use("/api/users", userAddressRoutes);
 app.use("/api/app-config", appConfigRoutes);
+app.use("/api/governorates", require("./routes/governorateRoutes"));
 app.use("/api/staff", staffRoutes);
 app.use("/api/nursing-services", nursingServiceRoutes);
 app.use("/api/nursing-packages", nursingPackageRoutes);
@@ -145,6 +146,7 @@ app.use(errorHandler);
 // تشغيل السيرفر والاتصال بالقاعدة معاً
 const startServer = async () => {
   await connectDB();
+  try { await require("./services/governorateService").ensureDefaultGovernorates(); } catch (e) { console.error("Governorate seed failed:", e.message); }
   
   // [جديد] تفعيل مهمة الـ Cron Job الخاصة بتذكير التقييمات بمجرد تشغيل السيرفر
   initReviewReminderCron();

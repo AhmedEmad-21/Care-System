@@ -23,6 +23,13 @@ router.get('/nursing-distance-ledger', authMW, checkRoleMW('STAFF', 'ADMIN'), re
  ]);
  res.json({success:true,data:rows});
 }));
+const govCtrl = require('../controllers/governorateStaffController');
+const staffOnly = [authMW, checkRoleMW('STAFF', 'ADMIN')];
+router.get('/governorates', ...staffOnly, govCtrl.list);
+router.get('/governorates/review', ...staffOnly, govCtrl.review);
+router.post('/governorates/assign', ...staffOnly, validateAjvMW({ type: 'object', additionalProperties: false, required: ['governorateId'], properties: { governorateId: { type: 'string', minLength: 1 }, nurseIds: { type: 'array', items: { type: 'string' }, maxItems: 500 }, patientIds: { type: 'array', items: { type: 'string' }, maxItems: 500 } } }), govCtrl.assign);
+router.post('/governorates', ...staffOnly, validateAjvMW({ type: 'object', additionalProperties: false, required: ['name'], properties: { name: { type: 'string', minLength: 2, maxLength: 60 }, code: { type: 'string', pattern: '^[a-z0-9-]{2,40}$' }, isActive: { type: 'boolean' } } }), govCtrl.create);
+router.patch('/governorates/:id', ...staffOnly, validateAjvMW({ type: 'object', additionalProperties: false, minProperties: 1, properties: { name: { type: 'string', minLength: 2, maxLength: 60 }, isActive: { type: 'boolean' } } }), govCtrl.update);
 router.get('/bookings', authMW, checkRoleMW('STAFF', 'ADMIN'), staffController.listAllBookings);
 
 // إلغاء الحجز بالطريقة العادية
@@ -78,7 +85,7 @@ router.get('/nurses', authMW, checkRoleMW('STAFF', 'ADMIN'), staffController.lis
 router.get('/nurses/top-earners', authMW, checkRoleMW('STAFF', 'ADMIN'), staffController.getTopEarningNurses);
 router.get('/nurses/:id/stats', authMW, checkRoleMW('STAFF', 'ADMIN'), staffController.getNurseStats);
 router.post('/nurses', authMW, checkRoleMW('STAFF', 'ADMIN'), validateAjvMW(require('../utils/staffNurseCreateValidate')), staffController.createNurse);
-router.patch('/nurses/:id', authMW, checkRoleMW('STAFF', 'ADMIN'), validateAjvMW(nurseUpdateSchema), staffController.updateNurse);
+router.patch('/nurses/:id', authMW, checkRoleMW('STAFF', 'ADMIN'), validateAjvMW({ ...nurseUpdateSchema, properties: { ...nurseUpdateSchema.properties, governorateId: { type: 'string', minLength: 1 } } }), staffController.updateNurse);
 
 router.get('/nursing-services', authMW, checkRoleMW('STAFF', 'ADMIN'), staffController.listNursingServices);
 router.post('/nursing-services', authMW, checkRoleMW('STAFF', 'ADMIN'), validateAjvMW(nursingServiceSchema), staffController.createNursingService);

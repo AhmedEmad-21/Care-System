@@ -13,6 +13,7 @@ const addAddressSchema = {
     label: { type: 'string', maxLength: 40 },
     text: { type: 'string', minLength: 3, maxLength: 300 },
     makePrimary: { type: 'boolean' },
+    governorateId: { type: 'string', minLength: 1 },
     location: {
       type: 'object',
       additionalProperties: false,
@@ -28,6 +29,7 @@ const addAddressSchema = {
 router.get('/addresses', authMW, ctrl.list);
 router.post('/addresses', authMW, validateAjvMW(addAddressSchema), ctrl.add);
 router.patch('/addresses/:id/primary', authMW, ctrl.setPrimary);
+router.patch('/addresses/:id/governorate', authMW, validateAjvMW({ type: 'object', additionalProperties: false, required: ['governorateId'], properties: { governorateId: { type: 'string', minLength: 1 } } }), ctrl.setGovernorate);
 router.delete('/addresses/:id', authMW, ctrl.remove);
 
 module.exports = router;

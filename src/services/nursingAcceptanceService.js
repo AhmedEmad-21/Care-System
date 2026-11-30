@@ -166,6 +166,7 @@ const reassignBooking = async (booking) => {
       checkHours: booking.mode === 'now',
       period: booking.period || null,
       timeStr: booking.requestedTime || null,
+      governorateId: booking.governorateId || null,
     });
   }
 

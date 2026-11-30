@@ -54,6 +54,8 @@ const nurseSchema = new mongoose.Schema(
       ],
       default: [],
     },
+    // محافظة خدمة الممرض (واحدة). لو فاضية الممرض مش بيتوزع عليه طلبات مقيّدة بمحافظة.
+    governorateId: { type: mongoose.Schema.Types.ObjectId, ref: 'Governorate', default: null, index: true },
     isAvailable: { type: Boolean, default: true },
     offDays: { type: [Number], default: [] },
     description: { type: String, required: false, default: '', trim: true },

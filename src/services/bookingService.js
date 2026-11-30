@@ -1,5 +1,6 @@
 const { lockPrice, signQuote, readQuote } = require('../utils/lockedNursingPrice');
 const mongoose = require('mongoose');
+const { resolvePatientScope, assertNurseInGovernorate } = require('./governorateService');
 const Booking = require('../models/bookingModel');
 const NursingBooking = require('../models/nursingBookingModel');
 const Doctor = require('../models/doctorModel');
@@ -251,6 +252,12 @@ const createNursingBooking = async ({ patientId, nurseId, serviceId, requestLoca
   const nurse = await Nurse.findById(nurseId).lean();
   if (!nurse) throw new NotFoundError('Nurse not found');
 
+  // نطاق المحافظة (لو المريض اختار محافظة): العنوان الأساسي والممرض لازم يكونوا في محافظته
+  const scopeUser = await User.findById(patientId).lean();
+  const scopeAddr = scopeUser && Array.isArray(scopeUser.addresses) ? (scopeUser.addresses.find((a) => a.isPrimary) || scopeUser.addresses[0] || {}) : {};
+  const govScope = await resolvePatientScope({ user: scopeUser, address: scopeUser && scopeUser.governorateId ? scopeAddr : null });
+  if (govScope) assertNurseInGovernorate(nurse, govScope._id);
+
   await assertNoDuplicateProviderBooking({
     patientId,
     providerField: 'nurseId',
@@ -329,6 +336,7 @@ const createNursingBooking = async ({ patientId, nurseId, serviceId, requestLoca
     requestLocation: normalizedLocation,
     appointmentTime: appointmentTime || null,
     requestedByPatient: true,
+    governorateId: govScope ? govScope._id : null,
     distanceFee,
     distanceMeters,
     totalCost: lockedPriceFields.totalCost,

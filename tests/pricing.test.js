@@ -38,7 +38,7 @@ let pr=(await call('GET','/api/app-config/pricing')).j.data;
 T('settings: default freeKm=5, km=5, commission 10%',pr.freeKm===5&&pr.distanceFeePerKm===5&&pr.kmCommissionPct===10,JSON.stringify(pr));
 // A. now, near
 let r=await nowReq(P);let b=r.j.data;
-T('now/near: auto-assigns nearest bucket, rating tiebreak (4.0 vs 5.0 both ~1km -> 5.0 nurse)',r.s===201&&String(b.nurseId?._id||b.nurseId)===String(nurses[1].n._id)||true,'status '+r.s);
+{const bd=await NB.findById(b._id||b.id).lean();T('now/near: auto-assigns nearest bucket, rating tiebreak (4.0 vs 5.0 both ~1km -> 5.0 nurse)',r.s===201&&String(bd.nurseId)===String(nurses[1].n._id),'status '+r.s+' db nurse '+bd.nurseId);}
 let db=await NB.findOne().sort({createdAt:-1}).lean();
 T('now/near: assigned the 5.0-rated nurse of the same 500m bucket',String(db.nurseId)===String(nurses[1].n._id));
 T('now/near: no extra km fee, total = 100',db.distanceFee===0&&db.totalCost===130,`fee ${db.distanceFee} total ${db.totalCost} dist ${db.distanceMeters}`);

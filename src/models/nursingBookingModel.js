@@ -62,6 +62,8 @@ const nursingBookingSchema = new mongoose.Schema(
     mode: { type: String, enum: ['now', 'day'], default: 'day' },
     requestedDate: { type: String, default: null }, // YYYY-MM-DD لطلبات day
     addressText: { type: String, default: null, trim: true },
+    // محافظة الطلب وقت الإنشاء (ثابتة ولا تتغير لو المريض غيّر اختياره بعد كده)
+    governorateId: { type: mongoose.Schema.Types.ObjectId, ref: 'Governorate', default: null, index: true },
     autoAssigned: { type: Boolean, default: false },
     assignedAt: { type: Date, default: null },
     rejectedNurseIds: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Nurse' }],

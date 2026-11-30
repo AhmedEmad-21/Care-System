@@ -21,10 +21,11 @@ const { withPackagePriceFields } = require('../utils/nursingPackagePricing');
 
 // 1. عرض ومتابعة جميع الحجوزات مع إمكانية الفلترة الشاملة
 const listAllBookings = asyncHandler(async (req, res) => {
-  const { status, providerId, startDate, endDate, limit } = req.query;
+  const { status, providerId, startDate, endDate, limit, governorateId } = req.query;
 
   let query = {};
   let nursingQuery = {};
+  if (governorateId) nursingQuery.governorateId = governorateId === 'none' ? null : (mongoose.Types.ObjectId.isValid(String(governorateId)) ? governorateId : null);
 
   if (status) {
     query.status = status;
@@ -46,7 +47,7 @@ const listAllBookings = asyncHandler(async (req, res) => {
   }
 
   const [doctorBookings, nursingBookings] = await Promise.all([
-    Booking.find(query)
+    governorateId ? Promise.resolve([]) : Booking.find(query)
       .populate('patientId', 'name phoneNumber')
       .populate('doctorId', 'name specialization description commissionRate')
       .populate('nurseId', 'name description commissionRate')
@@ -668,6 +669,7 @@ const updateDoctor = asyncHandler(async (req, res) => {
 const updateNurse = asyncHandler(async (req, res) => {
   try {
     const updates = { ...req.body };
+    if (updates.governorateId) await require('../services/governorateService').getGovernorateOrThrow(updates.governorateId);
     if (updates.location) {
       updates.location = normalizeGeoPoint(updates.location, 'location');
     }
@@ -802,6 +804,7 @@ const createNurse = asyncHandler(async (req, res) => {
   let createdUser = null;
   try {
     const { email, password, name, phoneNumber, address, location, profileImage, commissionRate, ...nurseData } = req.body;
+    if (nurseData.governorateId) await require('../services/governorateService').getGovernorateOrThrow(nurseData.governorateId);
 
     if (commissionRate === undefined) {
       return res.status(400).json({ success: false, message: 'نسبة العمولة (commissionRate) مطلوبة' });
@@ -1023,10 +1026,12 @@ const listDoctorsForStaff = asyncHandler(async (req, res) => {
 
 // 13. استرجاع قائمة الممرضين المخصصة للوحة تحكم الـ Staff
 const listNursesForStaff = asyncHandler(async (req, res) => {
-  const { query, search, isAvailable, limit } = req.query;
+  const { query, search, isAvailable, limit, governorateId } = req.query;
   const searchTerm = (query || search || '').trim();
 
   let filter = {};
+  if (governorateId === 'none') filter.governorateId = null;
+  else if (governorateId) filter.governorateId = mongoose.Types.ObjectId.isValid(String(governorateId)) ? governorateId : null;
   if (isAvailable !== undefined) {
     filter.isAvailable = isAvailable === 'true';
   }
