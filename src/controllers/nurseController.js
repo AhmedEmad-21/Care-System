@@ -210,7 +210,11 @@ const filterNurses = asyncHandler(async (req, res) => {
         $project: {
           userId: 0
         }
-      }
+      },
+      // ترتيب ذكي: الأعلى تقييمًا أو الأقرب (افتراضي: الأقرب)
+      ...(req.query.sort === 'rating'
+        ? [{ $sort: { rating: -1, totalReviews: -1, 'dist.calculated': 1 } }]
+        : [{ $sort: { 'dist.calculated': 1, rating: -1 } }])
     ]);
 
     return res.json({
@@ -222,6 +226,7 @@ const filterNurses = asyncHandler(async (req, res) => {
 
   const nurses = await Nurse.find(query)
     .select('-userId')
+    .sort(req.query.sort === 'rating' ? { rating: -1, totalReviews: -1 } : { rating: -1 })
     .lean();
 
   return res.json({
