@@ -28,6 +28,19 @@ module.exports = {
         end: { type: 'string', minLength: 1 },
       },
     },
+    workSlots: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['label', 'start', 'end'],
+        properties: {
+          label: { type: 'string', minLength: 1 },
+          start: { type: 'string', minLength: 1 },
+          end: { type: 'string', minLength: 1 },
+        },
+      },
+    },
     offDays: {
       type: 'array',
       items: { type: 'integer', minimum: 0, maximum: 6 },

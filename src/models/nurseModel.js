@@ -25,6 +25,20 @@ const nurseSchema = new mongoose.Schema(
       start: { type: String, default: '09:00' },
       end: { type: String, default: '17:00' }
     },
+    // فترات عمل الممرض داخل اليوم (اختياري). لو فاضية بنستخدم workingHours.
+    workSlots: {
+      type: [
+        new mongoose.Schema(
+          {
+            label: { type: String, required: true, trim: true },
+            start: { type: String, required: true, trim: true },
+            end: { type: String, required: true, trim: true },
+          },
+          { _id: false }
+        ),
+      ],
+      default: [],
+    },
     isAvailable: { type: Boolean, default: true },
     offDays: { type: [Number], default: [] },
     description: { type: String, required: false, default: '', trim: true },

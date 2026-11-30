@@ -23,6 +23,26 @@ const primaryAddressOf = (user) => {
   return null;
 };
 
+// هل الممرض بيشتغل في الفترة المطلوبة؟ (لو مفيش فترات معرّفة بنعتبره متاح)
+const PERIOD_ALIASES = {
+  morning: ['صباحي', 'صباح', 'morning'],
+  evening: ['مسائي', 'مساء', 'evening'],
+  night: ['ليلي', 'ليل', 'night'],
+};
+const slotMatchesPeriod = (nurse, period) => {
+  if (!period) return true;
+  const slots = Array.isArray(nurse.workSlots) ? nurse.workSlots : [];
+  if (!slots.length) return true;
+  const wanted = PERIOD_ALIASES[String(period).toLowerCase()] || [String(period)];
+  return slots.some((s) => {
+    const label = String((s && s.label) || '').trim();
+    if (wanted.includes(label)) return true;
+    const start = String((s && s.start) || '');
+    const end = String((s && s.end) || '');
+    return wanted.some((w) => start.includes(w) || end.includes(w));
+  });
+};
+
 const isNurseWorkingOn = (nurse, dateStr, day) => {
   if (!nurse.isAvailable) return false;
   if (Array.isArray(nurse.offDays) && nurse.offDays.includes(day)) return false;
@@ -38,7 +58,7 @@ const withinWorkingHours = (nurse, now = new Date()) => {
 };
 
 // أقرب الممرضين المتاحين لموقع معين (مرتبين بالمسافة ثم التقييم)
-const findNearbyAvailableNurses = async ({ location, dateStr, excludeIds = [], limit = 20, checkHours = false }) => {
+const findNearbyAvailableNurses = async ({ location, dateStr, excludeIds = [], limit = 20, checkHours = false, period = null }) => {
   const day = new Date(dateStr).getDay();
   const rows = await Nurse.aggregate([
     {
@@ -77,7 +97,7 @@ const notifyNurse = async (nurse, booking, title, body) => {
 
 // طلب خدمة تمريض بدون اختيار ممرض.
 // when = 'now': تعيين تلقائي لأقرب ممرض متاح. when = 'day': يُسجل بدون ممرض ويُعيَّن لاحقاً.
-const createNursingRequest = async ({ patientId, serviceId, when, date, addressId }) => {
+const createNursingRequest = async ({ patientId, serviceId, when, date, addressId, period = null }) => {
   const user = await User.findById(patientId).lean();
   if (!user) throw new NotFoundError('User not found');
   if (user.accountStatus === 'suspended') throw new BadRequestError('الحساب موقوف');
@@ -112,7 +132,8 @@ const createNursingRequest = async ({ patientId, serviceId, when, date, addressI
   if (date < todayStr) throw new BadRequestError('لا يمكنك الحجز بتاريخ قديم');
   return NursingBooking.create({
     patientId, nurseId: null, serviceId, requestLocation, addressText: addr.text,
-    mode: 'day', requestedDate: date, totalCost: computeFinalPrice(service), status: BOOKING_STATUSES.PENDING,
+    mode: 'day', requestedDate: date, period: period || null,
+    totalCost: computeFinalPrice(service), status: BOOKING_STATUSES.PENDING,
   });
 };
 
@@ -140,4 +161,4 @@ const assignNurseToBooking = async ({ bookingId, nurseId }) => {
   return booking;
 };
 
-module.exports = { createNursingRequest, assignNurseToBooking, findNearbyAvailableNurses, primaryAddressOf };
+module.exports = { createNursingRequest, assignNurseToBooking, findNearbyAvailableNurses, primaryAddressOf, slotMatchesPeriod };

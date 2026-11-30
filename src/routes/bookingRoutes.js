@@ -20,6 +20,7 @@ router.post('/nursing-request', authMW, validateAjvMW({
     when: { enum: ['now', 'day'] },
     date: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' },
     addressId: { type: 'string' },
+    period: { type: 'string', maxLength: 30 },
   },
 }), bookingController.createNursingRequestHandler);
 router.get('/my-bookings', authMW, bookingController.myBookings);
