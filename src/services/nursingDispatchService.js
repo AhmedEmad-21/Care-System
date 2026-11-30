@@ -1,0 +1,142 @@
+const mongoose = require('mongoose');
+const Nurse = require('../models/nurseModel');
+const NursingBooking = require('../models/nursingBookingModel');
+const NursingService = require('../models/nursingServiceModel');
+const User = require('../models/userModel');
+const config = require('../config/appConfig');
+const { BadRequestError, NotFoundError } = require('../errors/appErrors');
+const { BOOKING_STATUSES } = require('../config/constants');
+const { normalizeGeoPoint } = require('../utils/geoPoint');
+const { sendNotificationToUser } = require('./notificationService');
+const { getTodayDateString } = require('../utils/dateUtils');
+
+const primaryAddressOf = (user) => {
+  const list = Array.isArray(user.addresses) ? user.addresses : [];
+  const primary = list.find((a) => a.isPrimary) || list[0];
+  if (primary && primary.location && Array.isArray(primary.location.coordinates)) {
+    return { text: primary.text, location: primary.location };
+  }
+  if (user.location && Array.isArray(user.location.coordinates)) {
+    return { text: user.address, location: user.location };
+  }
+  return null;
+};
+
+const isNurseWorkingOn = (nurse, dateStr, day) => {
+  if (!nurse.isAvailable) return false;
+  if (Array.isArray(nurse.offDays) && nurse.offDays.includes(day)) return false;
+  if (Array.isArray(nurse.unavailableDates) && nurse.unavailableDates.includes(dateStr)) return false;
+  return true;
+};
+
+const withinWorkingHours = (nurse, now = new Date()) => {
+  const wh = nurse.workingHours || {};
+  if (!wh.start || !wh.end) return true;
+  const hhmm = now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: config.appConfig.timezone });
+  return hhmm >= wh.start && hhmm <= wh.end;
+};
+
+// أقرب الممرضين المتاحين لموقع معين (مرتبين بالمسافة ثم التقييم)
+const findNearbyAvailableNurses = async ({ location, dateStr, excludeIds = [], limit = 20, checkHours = false }) => {
+  const day = new Date(dateStr).getDay();
+  const rows = await Nurse.aggregate([
+    {
+      $geoNear: {
+        near: location,
+        distanceField: 'distanceMeters',
+        maxDistance: config.securityConfig.geoSearchRadiusMeters,
+        spherical: true,
+        query: { isAvailable: true, _id: { $nin: excludeIds.map((i) => new mongoose.Types.ObjectId(String(i))) } },
+      },
+    },
+    { $limit: 100 },
+  ]);
+  return rows
+    .filter((n) => isNurseWorkingOn(n, dateStr, day) && (!checkHours || withinWorkingHours(n)))
+    .sort((a, b) => Math.round(a.distanceMeters / 500) - Math.round(b.distanceMeters / 500) || b.rating - a.rating)
+    .slice(0, limit);
+};
+
+const notifyNurse = async (nurse, booking, title, body) => {
+  try {
+    let userId = nurse.userId;
+    if (!userId && nurse.phoneNumber) {
+      const u = await User.findOne({ phoneNumber: nurse.phoneNumber }).select('_id').lean();
+      userId = u && u._id;
+    }
+    if (!userId) return;
+    await sendNotificationToUser({
+      userId, title, body, type: 'booking',
+      data: { bookingId: String(booking._id), bookingNumber: String(booking.bookingNumber || ''), type: 'nursing' },
+    });
+  } catch (e) {
+    console.error('Failed to notify nurse:', e.message);
+  }
+};
+
+// طلب خدمة تمريض بدون اختيار ممرض.
+// when = 'now': تعيين تلقائي لأقرب ممرض متاح. when = 'day': يُسجل بدون ممرض ويُعيَّن لاحقاً.
+const createNursingRequest = async ({ patientId, serviceId, when, date, addressId }) => {
+  const user = await User.findById(patientId).lean();
+  if (!user) throw new NotFoundError('User not found');
+  if (user.accountStatus === 'suspended') throw new BadRequestError('الحساب موقوف');
+
+  const service = await NursingService.findById(serviceId).lean();
+  if (!service || !service.isActive) throw new NotFoundError('الخدمة غير متاحة');
+
+  let addr = null;
+  if (addressId) {
+    const a = (user.addresses || []).find((x) => String(x._id) === String(addressId));
+    if (a && a.location) addr = { text: a.text, location: a.location };
+  }
+  addr = addr || primaryAddressOf(user);
+  if (!addr) throw new BadRequestError('يرجى إضافة عنوان وتحديده على الخريطة أولاً');
+
+  const requestLocation = normalizeGeoPoint(addr.location, 'requestLocation');
+  const todayStr = getTodayDateString(new Date());
+
+  if (when === 'now') {
+    const [nurse] = await findNearbyAvailableNurses({ location: requestLocation, dateStr: todayStr, checkHours: true, limit: 1 });
+    if (!nurse) throw new BadRequestError('لا يوجد ممرض متاح الآن. يمكنك طلب الخدمة ليوم آخر');
+    const booking = await NursingBooking.create({
+      patientId, nurseId: nurse._id, serviceId, requestLocation, addressText: addr.text,
+      mode: 'now', requestedDate: todayStr, autoAssigned: true, assignedAt: new Date(),
+      totalCost: service.basePrice || 0, status: BOOKING_STATUSES.PENDING,
+    });
+    await notifyNurse(nurse, booking, 'طلب خدمة تمريضية فوري', `طلب جديد رقم #${booking.bookingNumber} قريب منك. برجاء القبول.`);
+    return booking;
+  }
+
+  if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new BadRequestError('يرجى تحديد يوم الطلب');
+  if (date < todayStr) throw new BadRequestError('لا يمكنك الحجز بتاريخ قديم');
+  return NursingBooking.create({
+    patientId, nurseId: null, serviceId, requestLocation, addressText: addr.text,
+    mode: 'day', requestedDate: date, totalCost: service.basePrice || 0, status: BOOKING_STATUSES.PENDING,
+  });
+};
+
+// تعيين ممرض لطلب "يوم آخر" من لوحة التحكم
+const assignNurseToBooking = async ({ bookingId, nurseId }) => {
+  const booking = await NursingBooking.findById(bookingId);
+  if (!booking) throw new NotFoundError('Booking not found');
+  if (booking.status !== BOOKING_STATUSES.PENDING) throw new BadRequestError('لا يمكن تعيين ممرض لحجز غير معلق');
+  const nurse = await Nurse.findById(nurseId).lean();
+  if (!nurse) throw new NotFoundError('Nurse not found');
+  const dateStr = booking.requestedDate || getTodayDateString(new Date());
+  if (!isNurseWorkingOn(nurse, dateStr, new Date(dateStr).getDay())) {
+    throw new BadRequestError('الممرض غير متاح في هذا اليوم');
+  }
+  booking.nurseId = nurse._id;
+  booking.assignedAt = new Date();
+  await booking.save();
+  await notifyNurse(nurse, booking, 'تم تعيين طلب لك', `طلب #${booking.bookingNumber} بتاريخ ${dateStr}.`);
+  try {
+    await sendNotificationToUser({
+      userId: booking.patientId, title: 'تم تعيين ممرض لطلبك', body: `تم تعيين ${nurse.name} لطلبك #${booking.bookingNumber}.`,
+      type: 'booking', data: { bookingId: String(booking._id), type: 'nursing' },
+    });
+  } catch (e) { console.error('Failed to notify patient:', e.message); }
+  return booking;
+};
+
+module.exports = { createNursingRequest, assignNurseToBooking, findNearbyAvailableNurses, primaryAddressOf };

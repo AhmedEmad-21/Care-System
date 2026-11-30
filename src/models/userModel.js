@@ -27,6 +27,16 @@ const geoPointSchema = new mongoose.Schema(
     { _id: false }
 );
 
+const savedAddressSchema = new mongoose.Schema(
+    {
+        label: { type: String, default: 'عنوان', trim: true },
+        text: { type: String, required: true, trim: true },
+        location: { type: geoPointSchema, default: null },
+        isPrimary: { type: Boolean, default: false },
+    },
+    { timestamps: true }
+);
+
 const userSchema = new mongoose.Schema(
     {
         role: {
@@ -71,6 +81,11 @@ const userSchema = new mongoose.Schema(
         location: {
             type: geoPointSchema,
             default: null,
+        },
+        // عناوين الزيارة المحفوظة. العنوان الأساسي يتزامن مع address و location
+        addresses: {
+            type: [savedAddressSchema],
+            default: [],
         },
         accountStatus: {
             type: String,

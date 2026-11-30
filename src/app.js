@@ -27,6 +27,9 @@ const reviewRoutes = require('./routes/reviewRoutes');
 const notificationRoutes = require('./routes/notificationRoutes');
 const providerDashboardRoutes = require('./routes/providerDashboardRoutes'); // لوحة تحكم مزودي الخدمة الموحدة
 const supportRoutes = require('./routes/supportRoutes');
+const userAddressRoutes = require('./routes/userAddressRoutes');
+const appConfigRoutes = require('./routes/appConfigRoutes');
+const featureFlags = require('./config/featureFlags');
 const { startNotificationWorker } = require('./workers/notificationWorker');
 
 // [جديد] استيراد مهمة التذكير التلقائي للتقييمات
@@ -103,10 +106,12 @@ const connectDB = async () => {
 app.use("/api/auth", authRoutes);
 app.use("/api/login", authRoutes);
 app.use("/login", authRoutes);
-app.use("/api/doctors", doctorRoutes);
+if (featureFlags.doctorsEnabled) app.use("/api/doctors", doctorRoutes);
 app.use("/api/nurses", nurseRoutes);
 app.use("/api/bookings", bookingRoutes);
-app.use("/api/ai", aiRoutes);
+if (featureFlags.aiEnabled) app.use("/api/ai", aiRoutes);
+app.use("/api/users", userAddressRoutes);
+app.use("/api/app-config", appConfigRoutes);
 app.use("/api/staff", staffRoutes);
 app.use("/api/nursing-services", nursingServiceRoutes);
 app.use('/api/reviews', reviewRoutes);

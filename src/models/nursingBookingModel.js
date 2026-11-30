@@ -35,12 +35,20 @@ const nursingBookingSchema = new mongoose.Schema(
       required: true,
       index: true,
     },
+    // يبقى null لطلبات "يوم آخر" لحين تعيين ممرض من لوحة التحكم
     nurseId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Nurse',
-      required: true,
+      default: null,
       index: true,
     },
+    // now = طلب فوري بتعيين تلقائي لأقرب ممرض، day = طلب ليوم آخر بتعيين لاحق
+    mode: { type: String, enum: ['now', 'day'], default: 'day' },
+    requestedDate: { type: String, default: null }, // YYYY-MM-DD لطلبات day
+    addressText: { type: String, default: null, trim: true },
+    autoAssigned: { type: Boolean, default: false },
+    assignedAt: { type: Date, default: null },
+    rejectedNurseIds: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Nurse' }],
     serviceId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'NursingService',

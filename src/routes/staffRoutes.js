@@ -24,6 +24,11 @@ router.post('/bookings/cancel-by-number/:bookingNumber', authMW, checkRoleMW('ST
 router.patch('/bookings/cancel-by-number', authMW, checkRoleMW('STAFF', 'ADMIN'), staffController.cancelBookingByNumberHandler);
 router.post('/bookings/cancel-by-number', authMW, checkRoleMW('STAFF', 'ADMIN'), staffController.cancelBookingByNumberHandler);
 
+// تعيين ممرض لطلب تمريض "يوم آخر"
+router.patch('/bookings/:id/assign-nurse', authMW, checkRoleMW('STAFF', 'ADMIN'), validateAjvMW({
+  type: 'object', additionalProperties: false, required: ['nurseId'], properties: { nurseId: { type: 'string', minLength: 1 } },
+}), staffController.assignNurseHandler);
+
 // عرض تفاصيل حجز واحد بالكامل
 router.get('/bookings/:id', authMW, checkRoleMW('STAFF', 'ADMIN'), staffController.getBookingDetails);
 

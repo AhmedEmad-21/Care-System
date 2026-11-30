@@ -10,6 +10,7 @@ const User = require('../models/userModel');
 const { cancelBooking, cancelBookingByNumber } = require('../services/bookingService');
 const { logAuditEvent, listAuditLogs } = require('../services/auditLogService');
 const { normalizeGeoPoint } = require('../utils/geoPoint');
+const { assignNurseToBooking } = require('../services/nursingDispatchService');
 
 // 1. عرض ومتابعة جميع الحجوزات مع إمكانية الفلترة الشاملة
 const listAllBookings = asyncHandler(async (req, res) => {
@@ -1894,3 +1895,9 @@ module.exports = {
   listPatients, getPatientDetailsAndSummary, getPatientsAnalytics, togglePatientStatus,
   getMostCancelledPatients
 };
+
+const assignNurseHandler = asyncHandler(async (req, res) => {
+  const booking = await assignNurseToBooking({ bookingId: req.params.id, nurseId: req.body.nurseId });
+  return res.json({ success: true, data: booking });
+});
+module.exports.assignNurseHandler = assignNurseHandler;

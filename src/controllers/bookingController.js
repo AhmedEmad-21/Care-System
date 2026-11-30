@@ -5,6 +5,7 @@ const NursingBooking = require('../models/nursingBookingModel');
 const Doctor = require('../models/doctorModel');
 const Review = require('../models/reviewModel');
 const { createDoctorBooking, createNursingBooking } = require('../services/bookingService');
+const { createNursingRequest } = require('../services/nursingDispatchService');
 
 const DOCTOR_POPULATE_FIELDS = 'name specialization description basePrice urgentPrice profileImage rating totalReviews address phoneNumber workingHours offDays location';
 const NURSE_POPULATE_FIELDS = 'name description phoneNumber profileImage rating totalReviews address';
@@ -61,6 +62,17 @@ const createNursingBookingHandler = asyncHandler(async (req, res) => {
     .lean();
 
   return res.status(201).json({ success: true, data: populatedBooking || booking });
+});
+
+// طلب تمريض بدون اختيار ممرض: when = now (تعيين تلقائي لأقرب ممرض) أو day (تعيين لاحق من لوحة التحكم)
+const createNursingRequestHandler = asyncHandler(async (req, res) => {
+  const patientId = req.user.id || req.user._id;
+  const booking = await createNursingRequest({ ...req.body, patientId });
+  const populated = await NursingBooking.findById(booking._id)
+    .populate('nurseId', NURSE_POPULATE_FIELDS)
+    .populate('serviceId', 'name description basePrice imageUrl')
+    .lean();
+  return res.status(201).json({ success: true, data: populated || booking });
 });
 
 const myBookings = asyncHandler(async (req, res) => {
@@ -238,7 +250,8 @@ const getBookingByIdHandler = asyncHandler(async (req, res) => {
 
 module.exports = { 
   createDoctorBookingHandler, 
-  createNursingBookingHandler, 
+  createNursingBookingHandler,
+  createNursingRequestHandler,
   myBookings,
   getBookingByIdHandler
 };
