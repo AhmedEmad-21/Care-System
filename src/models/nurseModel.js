@@ -39,6 +39,21 @@ const nurseSchema = new mongoose.Schema(
       ],
       default: [],
     },
+    // مواعيد العمل الأسبوعية يوم بيوم: [{ day: 0-6 (0=الأحد), start: 'HH:mm', end: 'HH:mm' }] للأيام اللي بيشتغلها فقط.
+    // لو فاضية بنرجع لـ offDays + workingHours (توافق مع القديم).
+    weeklySchedule: {
+      type: [
+        new mongoose.Schema(
+          {
+            day: { type: Number, required: true, min: 0, max: 6 },
+            start: { type: String, required: true, trim: true },
+            end: { type: String, required: true, trim: true },
+          },
+          { _id: false }
+        ),
+      ],
+      default: [],
+    },
     isAvailable: { type: Boolean, default: true },
     offDays: { type: [Number], default: [] },
     description: { type: String, required: false, default: '', trim: true },

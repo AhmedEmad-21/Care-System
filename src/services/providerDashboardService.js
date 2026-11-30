@@ -411,6 +411,24 @@ const getProviderSettlements = async ({ userId, startDate, endDate, isSettled })
   };
 };
 
+// مواعيد العمل الأسبوعية (أيام + من/إلى لكل يوم) — للممرض فقط
+const updateWeeklyScheduleService = async ({ userId, weeklySchedule }) => {
+  const { validateWeeklySchedule } = require('../utils/nurseSchedule');
+  const details = await getProviderDetails(userId);
+  if (!details || details.type !== 'nurse') {
+    throw new BadRequestError('مواعيد العمل اليومية متاحة للممرضين فقط');
+  }
+  const { value, error } = validateWeeklySchedule(weeklySchedule);
+  if (error) throw new BadRequestError(error);
+  const worked = new Set(value.map((e) => e.day));
+  const offDays = [0, 1, 2, 3, 4, 5, 6].filter((d) => !worked.has(d));
+  return details.providerModel.findByIdAndUpdate(
+    details.providerDoc._id,
+    { weeklySchedule: value, offDays },
+    { new: true }
+  ).lean();
+};
+
 // 5. تعديل أيام الإجازة
 const updateOffDaysService = async ({ userId, offDays }) => {
   const details = await getProviderDetails(userId);
@@ -581,6 +599,7 @@ module.exports = {
   updateBookingStatusService,
   getProviderSettlements,
   updateOffDaysService,
+  updateWeeklyScheduleService,
   getProviderDetails,
   getTodayAvailabilityService,
   toggleTodayAvailabilityService,

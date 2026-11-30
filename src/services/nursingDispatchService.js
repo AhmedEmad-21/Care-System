@@ -12,6 +12,7 @@ const { getTodayDateString } = require('../utils/dateUtils');
 const { computeFinalPrice } = require('../utils/nursingServicePricing');
 const { getPricing, computeDistanceFee, getNursingSettings } = require('./appSettingsService');
 const { startAcceptanceWindow } = require('./nursingAcceptanceService');
+const { hasWeeklySchedule, getDayWindow, windowContains } = require('../utils/nurseSchedule');
 
 const primaryAddressOf = (user) => {
   const list = Array.isArray(user.addresses) ? user.addresses : [];
@@ -45,17 +46,24 @@ const slotMatchesPeriod = (nurse, period) => {
   });
 };
 
-const isNurseWorkingOn = (nurse, dateStr, day) => {
+const isNurseWorkingOn = (nurse, dateStr, day, hhmm = null) => {
   if (!nurse.isAvailable) return false;
-  if (Array.isArray(nurse.offDays) && nurse.offDays.includes(day)) return false;
+  const dayWindow = getDayWindow(nurse, day);
+  if (!dayWindow) return false;
+  if (hhmm && hasWeeklySchedule(nurse) && !windowContains(dayWindow, hhmm)) return false;
   if (Array.isArray(nurse.unavailableDates) && nurse.unavailableDates.includes(dateStr)) return false;
   return true;
 };
 
 const withinWorkingHours = (nurse, now = new Date()) => {
+  const hhmm = now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: config.appConfig.timezone });
+  if (hasWeeklySchedule(nurse)) {
+    const dayName = now.toLocaleDateString('en-US', { weekday: 'short', timeZone: config.appConfig.timezone });
+    const day = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(dayName);
+    return windowContains(getDayWindow(nurse, day), hhmm);
+  }
   const wh = nurse.workingHours || {};
   if (!wh.start || !wh.end) return true;
-  const hhmm = now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: config.appConfig.timezone });
   return hhmm >= wh.start && hhmm <= wh.end;
 };
 

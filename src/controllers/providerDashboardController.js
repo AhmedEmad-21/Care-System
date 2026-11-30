@@ -13,6 +13,7 @@ const {
   updateBookingStatusService,
   getProviderSettlements,
   updateOffDaysService,
+  updateWeeklyScheduleService,
   getTodayAvailabilityService,
   toggleTodayAvailabilityService,
   updateDescriptionService,
@@ -123,6 +124,14 @@ const updateOffDays = asyncHandler(async (req, res) => {
   });
 });
 
+const updateWeeklySchedule = asyncHandler(async (req, res) => {
+  const provider = await updateWeeklyScheduleService({
+    userId: req.user.id || req.user._id,
+    weeklySchedule: req.body.weeklySchedule,
+  });
+  return res.json({ success: true, message: 'تم تحديث مواعيد العمل بنجاح', data: provider });
+});
+
 // جلب حالة استقبال الحجوزات اليوم (معرفة هل الزرار On أو Off)
 const getTodayAvailability = asyncHandler(async (req, res) => {
   const data = await getTodayAvailabilityService({
@@ -229,6 +238,7 @@ module.exports = {
   changeBookingStatus,
   listSettlements,
   updateOffDays,
+  updateWeeklySchedule,
   getTodayAvailability,
   updateTodayAvailability,
   updateDescription,

@@ -28,6 +28,9 @@ router.get('/settlements', controller.listSettlements);
 // تعديل أيام الإجازة الأسبوعية (offDays)
 router.patch('/off-days', controller.updateOffDays);
 
+// مواعيد العمل الأسبوعية يوم بيوم (ممرض)
+router.patch('/schedule', controller.updateWeeklySchedule);
+
 // حالة استقبال الحجوزات لليوم الحالي (زرار الداش بورد)
 router.get('/today-availability', controller.getTodayAvailability);
 router.patch('/today-availability', controller.updateTodayAvailability);
