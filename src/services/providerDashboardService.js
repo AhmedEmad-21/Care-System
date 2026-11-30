@@ -234,7 +234,7 @@ const updateBookingStatusService = async ({ userId, bookingId, status, proofUrls
   if (!booking) throw new NotFoundError('الحجز غير موجود أو ليس لديك صلاحية عليه');
 
   // إثبات الإتمام بالموقع: الممرض لازم يكون جوه النصف قطر من عنوان الحجز
-  if (status === 'completed' && booking.schema && booking.schema.path('completionLocation')) {
+  if (status === 'completed' && booking.schema && booking.schema.path('completionLocation.coordinates')) {
     const coords = booking.requestLocation && Array.isArray(booking.requestLocation.coordinates)
       ? booking.requestLocation.coordinates
       : null;
