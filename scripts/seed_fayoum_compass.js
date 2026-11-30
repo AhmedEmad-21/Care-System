@@ -10,7 +10,12 @@
 
 (function runSeed() {
   const now = new Date();
-  const defaultPasswordHash = "$2b$10$EViMBOYADcCDHyrP.ToUOO8bWdbVbCISlXzvp75/8t42wmhyGyGZS"; // كلمة المرور: Care@123456
+  // هاش الباسورد الافتراضي للحسابات التجريبية يجي من متغير بيئة — ممنوع يتكتب في الكود
+  // (السكربت ده بيتشغل بـ mongosh، فبناخد الهاش جاهز بدل ما نحسبه هنا)
+  const defaultPasswordHash = process.env.SEED_DEFAULT_PASSWORD_HASH;
+  if (!defaultPasswordHash) {
+    throw new Error('SEED_DEFAULT_PASSWORD_HASH مطلوب لتشغيل السيد (مش بنحط باسورد في الكود)');
+  }
 
   print("🚀 بدء تشغيل اسكريبت تهيئة بيانات محافظة الفيوم (بدون أي تقييمات مسبقة)...");
 

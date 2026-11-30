@@ -1,5 +1,6 @@
 require('dotenv').config();
 const mongoose = require('mongoose');
+const bcrypt = require('bcryptjs');
 
 const MONGO_URI = process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/care-system';
 
@@ -11,7 +12,12 @@ const run = async () => {
 
     const db = mongoose.connection.db;
     const now = new Date();
-    const defaultPasswordHash = "$2b$10$EViMBOYADcCDHyrP.ToUOO8bWdbVbCISlXzvp75/8t42wmhyGyGZS"; // Care@123456
+    // الباسورد الافتراضي للحسابات التجريبية يجي من متغير بيئة — ممنوع يتكتب في الكود
+    const seedPassword = process.env.SEED_DEFAULT_PASSWORD;
+    if (!seedPassword) {
+      throw new Error('SEED_DEFAULT_PASSWORD مطلوب لتشغيل السيد (مش بنحط باسورد في الكود)');
+    }
+    const defaultPasswordHash = await bcrypt.hash(seedPassword, 10);
 
     console.log('🚀 Seeding Fayoum data with ZERO initial ratings (rating: 0, totalReviews: 0)...');
 
