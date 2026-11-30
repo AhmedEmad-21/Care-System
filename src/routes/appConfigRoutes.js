@@ -3,7 +3,10 @@ const authMW = require('../middlewares/authMW');
 const checkRoleMW = require('../middlewares/checkRoleMW');
 const asyncHandler = require('../utils/asyncHandler');
 const PopupBanner = require('../models/popupBannerModel');
-const { getFeatureFlags, setFeatureFlags, getPricing, setPricing } = require('../services/appSettingsService');
+const {
+  getFeatureFlags, setFeatureFlags, getPricing, setPricing,
+  getNursingSettings, setNursingSettings,
+} = require('../services/appSettingsService');
 
 const router = express.Router();
 
@@ -40,6 +43,17 @@ router.get('/pricing', asyncHandler(async (req, res) => {
 router.patch('/pricing', authMW, checkRoleMW('STAFF', 'ADMIN'), asyncHandler(async (req, res) => {
   const pricing = await setPricing(req.body || {});
   return res.json({ success: true, data: pricing });
+}));
+
+// إعدادات التمريض: مدة قبول الممرض للطلب وإعادة التعيين التلقائي
+router.get('/nursing-settings', asyncHandler(async (req, res) => {
+  const settings = await getNursingSettings();
+  return res.json({ success: true, data: settings });
+}));
+
+router.patch('/nursing-settings', authMW, checkRoleMW('STAFF', 'ADMIN'), asyncHandler(async (req, res) => {
+  const settings = await setNursingSettings(req.body || {});
+  return res.json({ success: true, data: settings });
 }));
 
 module.exports = router;

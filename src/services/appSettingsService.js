@@ -3,6 +3,7 @@ const envFlags = require('../config/featureFlags');
 
 const FEATURES_KEY = 'featureFlags';
 const PRICING_KEY = 'pricingSettings';
+const NURSING_KEY = 'nursingSettings';
 
 const DEFAULT_FEATURES = {
   doctorsEnabled: Boolean(envFlags.doctorsEnabled),
@@ -43,6 +44,39 @@ const DEFAULT_PRICING = {
   defaultNurseBonus: 0,
 };
 
+const DEFAULT_NURSING = {
+  // مدة قبول الممرض للطلب بالدقايق قبل ما يتحول تلقائيًا لغيره
+  acceptTimeoutMinutes: 5,
+  // هل يعاد تعيين الطلب تلقائيًا لممرض تاني لو رفض/انتهى الوقت
+  autoReassign: true,
+};
+
+const getNursingSettings = async () => {
+  const doc = await AppSetting.findOne({ key: NURSING_KEY }).lean();
+  const stored = (doc && doc.value) || {};
+  const merged = { ...DEFAULT_NURSING };
+  if (typeof stored.acceptTimeoutMinutes === 'number' && stored.acceptTimeoutMinutes > 0) {
+    merged.acceptTimeoutMinutes = stored.acceptTimeoutMinutes;
+  }
+  if (typeof stored.autoReassign === 'boolean') merged.autoReassign = stored.autoReassign;
+  return merged;
+};
+
+const setNursingSettings = async (patch) => {
+  const current = await getNursingSettings();
+  const next = { ...current };
+  if (typeof (patch || {}).acceptTimeoutMinutes === 'number' && patch.acceptTimeoutMinutes > 0) {
+    next.acceptTimeoutMinutes = Math.min(Math.max(patch.acceptTimeoutMinutes, 1), 120);
+  }
+  if (typeof (patch || {}).autoReassign === 'boolean') next.autoReassign = patch.autoReassign;
+  await AppSetting.findOneAndUpdate(
+    { key: NURSING_KEY },
+    { key: NURSING_KEY, value: next },
+    { upsert: true, new: true, setDefaultsOnInsert: true }
+  );
+  return next;
+};
+
 const getPricing = async () => {
   const doc = await AppSetting.findOne({ key: PRICING_KEY }).lean();
   const stored = (doc && doc.value) || {};
@@ -77,4 +111,5 @@ const computeDistanceFee = (distanceMeters, pricing) => {
 module.exports = {
   DEFAULT_FEATURES, getFeatureFlags, setFeatureFlags,
   DEFAULT_PRICING, getPricing, setPricing, computeDistanceFee,
+  DEFAULT_NURSING, getNursingSettings, setNursingSettings,
 };

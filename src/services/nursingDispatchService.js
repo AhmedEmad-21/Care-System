@@ -10,7 +10,8 @@ const { normalizeGeoPoint } = require('../utils/geoPoint');
 const { sendNotificationToUser } = require('./notificationService');
 const { getTodayDateString } = require('../utils/dateUtils');
 const { computeFinalPrice } = require('../utils/nursingServicePricing');
-const { getPricing, computeDistanceFee } = require('./appSettingsService');
+const { getPricing, computeDistanceFee, getNursingSettings } = require('./appSettingsService');
+const { startAcceptanceWindow } = require('./nursingAcceptanceService');
 
 const primaryAddressOf = (user) => {
   const list = Array.isArray(user.addresses) ? user.addresses : [];
@@ -141,7 +142,14 @@ const createNursingRequest = async ({ patientId, serviceId, when, date, addressI
       totalCost: computeFinalPrice(service) + distanceFee,
       status: BOOKING_STATUSES.PENDING,
     });
-    await notifyNurse(nurse, booking, 'طلب خدمة تمريضية فوري', `طلب جديد رقم #${booking.bookingNumber} قريب منك. برجاء القبول.`);
+    const nursingSettings = await getNursingSettings();
+    await startAcceptanceWindow(booking, nursingSettings.acceptTimeoutMinutes);
+    await notifyNurse(
+      nurse,
+      booking,
+      'طلب خدمة تمريضية فوري',
+      `طلب جديد رقم #${booking.bookingNumber} قريب منك. عندك ${nursingSettings.acceptTimeoutMinutes} دقايق للقبول قبل ما يتحول لممرض تاني.`
+    );
     return booking;
   }
 
@@ -168,7 +176,14 @@ const assignNurseToBooking = async ({ bookingId, nurseId }) => {
   booking.nurseId = nurse._id;
   booking.assignedAt = new Date();
   await booking.save();
-  await notifyNurse(nurse, booking, 'تم تعيين طلب لك', `طلب #${booking.bookingNumber} بتاريخ ${dateStr}.`);
+  const nursingSettings = await getNursingSettings();
+  await startAcceptanceWindow(booking, nursingSettings.acceptTimeoutMinutes);
+  await notifyNurse(
+    nurse,
+    booking,
+    'تم تعيين طلب لك',
+    `طلب #${booking.bookingNumber} بتاريخ ${dateStr}. عندك ${nursingSettings.acceptTimeoutMinutes} دقايق للقبول.`
+  );
   try {
     await sendNotificationToUser({
       userId: booking.patientId, title: 'تم تعيين ممرض لطلبك', body: `تم تعيين ${nurse.name} لطلبك #${booking.bookingNumber}.`,

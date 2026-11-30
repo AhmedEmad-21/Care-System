@@ -172,5 +172,17 @@ setInterval(() => {
   });
 }, KEEP_ALIVE_INTERVAL);
 
+// مؤقت الخلفية: تحويل طلبات التمريض اللي انتهت مدة قبولها لممرض تاني
+const ACCEPT_SWEEP_INTERVAL = 60 * 1000; // كل دقيقة
+setInterval(async () => {
+  if (mongoose.connection.readyState !== 1) return;
+  try {
+    const { expireOverdueAssignments } = require('./services/nursingAcceptanceService');
+    await expireOverdueAssignments({ limit: 20 });
+  } catch (e) {
+    console.error('⚠️ [Accept Timer] sweep error:', e.message);
+  }
+}, ACCEPT_SWEEP_INTERVAL);
+
 // Updated doctor and nurse provider clean responses
 module.exports = app;

@@ -55,6 +55,18 @@ const nursingBookingSchema = new mongoose.Schema(
     autoAssigned: { type: Boolean, default: false },
     assignedAt: { type: Date, default: null },
     rejectedNurseIds: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Nurse' }],
+    // مؤقت قبول الممرض: الطلب بيتحول لممرض تاني لو الوقت خلص أو رفض
+    acceptanceStatus: {
+      type: String,
+      enum: ['pending', 'accepted', 'declined', 'expired', null],
+      default: null,
+      index: true,
+    },
+    acceptanceDeadline: { type: Date, default: null, index: true },
+    acceptedAt: { type: Date, default: null },
+    declinedAt: { type: Date, default: null },
+    declineReason: { type: String, default: null, trim: true },
+    reassignCount: { type: Number, default: 0, min: 0 },
     serviceId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'NursingService',

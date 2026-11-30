@@ -1,6 +1,12 @@
 const asyncHandler = require('../utils/asyncHandler');
 const doctorController = require('./doctorController');
 const nurseController = require('./nurseController');
+const { getProviderDetails } = require('../services/providerDashboardService');
+const {
+  acceptBooking,
+  declineBooking,
+  expireOverdueAssignments
+} = require('../services/nursingAcceptanceService');
 const {
   getProviderBookings,
   scheduleBooking,
@@ -16,6 +22,12 @@ const {
 // جلب الحجوزات مع الفلترة
 const listBookings = asyncHandler(async (req, res) => {
   const { status, date } = req.query;
+  // تحويل الطلبات اللي انتهت مدة قبولها قبل ما نعرض القائمة
+  try {
+    await expireOverdueAssignments({ limit: 10 });
+  } catch (e) {
+    console.error('expireOverdueAssignments failed:', e.message);
+  }
   const bookings = await getProviderBookings({
     userId: req.user.id || req.user._id,
     status,
@@ -184,6 +196,30 @@ const updateProfile = asyncHandler(async (req, res, next) => {
   });
 });
 
+// قبول الممرض للطلب قبل انتهاء المؤقت
+const acceptBookingHandler = asyncHandler(async (req, res) => {
+  const details = await getProviderDetails(req.user.id || req.user._id, true);
+  if (!details || details.type !== 'nurse') {
+    return res.status(403).json({ success: false, message: 'هذا الإجراء للممرضين فقط' });
+  }
+  const booking = await acceptBooking({ nurseId: details.providerDoc._id, bookingId: req.params.id });
+  return res.json({ success: true, message: 'تم قبول الطلب', data: booking });
+});
+
+// رفض الممرض للطلب (بيتحول تلقائيًا لممرض تاني)
+const declineBookingHandler = asyncHandler(async (req, res) => {
+  const details = await getProviderDetails(req.user.id || req.user._id, true);
+  if (!details || details.type !== 'nurse') {
+    return res.status(403).json({ success: false, message: 'هذا الإجراء للممرضين فقط' });
+  }
+  const booking = await declineBooking({
+    nurseId: details.providerDoc._id,
+    bookingId: req.params.id,
+    reason: req.body && req.body.reason
+  });
+  return res.json({ success: true, message: 'تم رفض الطلب وتحويله', data: booking });
+});
+
 module.exports = {
   listBookings,
   setBookingSchedule,
@@ -194,5 +230,7 @@ module.exports = {
   updateTodayAvailability,
   updateDescription,
   getProfile,
-  updateProfile
+  updateProfile,
+  acceptBookingHandler,
+  declineBookingHandler
 };

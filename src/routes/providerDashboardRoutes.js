@@ -18,6 +18,10 @@ router.put('/bookings/:id/schedule', controller.setBookingSchedule);
 // تغيير حالة الحجز (completed, cancelled, etc.)
 router.patch('/bookings/:id/status', controller.changeBookingStatus);
 
+// قبول/رفض الممرض للطلب المعيّن له قبل انتهاء مؤقت القبول
+router.post('/bookings/:id/accept', controller.acceptBookingHandler);
+router.post('/bookings/:id/decline', controller.declineBookingHandler);
+
 // عرض الحجوزات المكتملة والمسوية مالياً مع إمكانية الفلترة بالتاريخ (startDate, endDate)
 router.get('/settlements', controller.listSettlements);
 
