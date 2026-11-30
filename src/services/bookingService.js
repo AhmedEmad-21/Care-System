@@ -322,6 +322,12 @@ const createNursingBooking = async ({ patientId, nurseId, serviceId, requestLoca
     totalCost: serviceFinalPrice + distanceFee,
     status: BOOKING_STATUSES.PENDING,
   });
+  try {
+    // الممرض المطلوب بالاسم يقبل أو يرفض (نفس نافذة القبول)
+    await require('./nursingAcceptanceService').startAcceptanceWindow(booking);
+  } catch (e) {
+    console.error('Failed to start acceptance window:', e.message);
+  }
 
   // إرسال إشعار فوري وتلقائي للممرض متضمناً رقم الحجز
   try {
