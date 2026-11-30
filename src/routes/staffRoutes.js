@@ -65,6 +65,8 @@ router.get('/doctors', authMW, checkRoleMW('STAFF', 'ADMIN'), staffController.li
 router.post('/doctors', authMW, checkRoleMW('STAFF', 'ADMIN'), validateAjvMW(doctorCreateSchema), staffController.createDoctor);
 router.patch('/doctors/:id', authMW, checkRoleMW('STAFF', 'ADMIN'), validateAjvMW(doctorUpdateSchema), staffController.updateDoctor);
 router.get('/nurses', authMW, checkRoleMW('STAFF', 'ADMIN'), staffController.listNursesForStaff);
+router.get('/nurses/top-earners', authMW, checkRoleMW('STAFF', 'ADMIN'), staffController.getTopEarningNurses);
+router.get('/nurses/:id/stats', authMW, checkRoleMW('STAFF', 'ADMIN'), staffController.getNurseStats);
 router.post('/nurses', authMW, checkRoleMW('STAFF', 'ADMIN'), validateAjvMW(require('../utils/staffNurseCreateValidate')), staffController.createNurse);
 router.patch('/nurses/:id', authMW, checkRoleMW('STAFF', 'ADMIN'), validateAjvMW(nurseUpdateSchema), staffController.updateNurse);
 

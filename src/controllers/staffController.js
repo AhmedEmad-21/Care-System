@@ -9,6 +9,7 @@ const Booking = require('../models/bookingModel');
 const NursingBooking = require('../models/nursingBookingModel');
 const AuditLog = require('../models/auditLogModel');
 const User = require('../models/userModel');
+const Review = require('../models/reviewModel');
 const { cancelBooking, cancelBookingByNumber } = require('../services/bookingService');
 const { logAuditEvent, listAuditLogs } = require('../services/auditLogService');
 const { normalizeGeoPoint } = require('../utils/geoPoint');
@@ -1943,6 +1944,151 @@ const getMostCancelledPatients = asyncHandler(async (req, res) => {
   });
 });
 
+// إحصائيات ممرض واحد (لكل ممرض على حدة)
+const getNurseStats = asyncHandler(async (req, res) => {
+  const { id } = req.params;
+  const days = Math.min(Math.max(parseInt(req.query.days, 10) || 30, 1), 365);
+
+  const nurse = await Nurse.findById(id).lean();
+  if (!nurse) {
+    return res.status(404).json({ success: false, message: 'الممرض غير موجود' });
+  }
+
+  const rate = nurse.commissionRate ?? 10;
+  const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+
+  const [statusAgg, completedAgg, recentAgg, reviewAgg] = await Promise.all([
+    NursingBooking.aggregate([
+      { $match: { nurseId: nurse._id } },
+      { $group: { _id: '$status', count: { $sum: 1 } } }
+    ]),
+    NursingBooking.aggregate([
+      { $match: { nurseId: nurse._id, status: 'completed' } },
+      {
+        $group: {
+          _id: null,
+          totalRevenue: { $sum: '$totalCost' },
+          settledRevenue: {
+            $sum: { $cond: ['$isSettled', '$totalCost', 0] }
+          },
+          count: { $sum: 1 }
+        }
+      }
+    ]),
+    NursingBooking.aggregate([
+      { $match: { nurseId: nurse._id, status: 'completed', createdAt: { $gte: since } } },
+      { $group: { _id: null, totalRevenue: { $sum: '$totalCost' }, count: { $sum: 1 } } }
+    ]),
+    Review.aggregate([
+      { $match: { providerId: nurse._id, providerModel: 'Nurse' } },
+      { $group: { _id: null, avgRating: { $avg: '$rating' }, count: { $sum: 1 } } }
+    ])
+  ]);
+
+  const byStatus = { pending: 0, confirmed: 0, completed: 0, cancelled: 0, rejected: 0 };
+  statusAgg.forEach((row) => {
+    if (row._id) byStatus[row._id] = row.count;
+  });
+
+  const totalBookings = Object.values(byStatus).reduce((a, b) => a + b, 0);
+  const completedRevenue = completedAgg[0]?.totalRevenue || 0;
+  const settledRevenue = completedAgg[0]?.settledRevenue || 0;
+  const platformShare = (completedRevenue * rate) / 100;
+  const closed = byStatus.completed + byStatus.cancelled;
+  const completionRate = closed > 0 ? Number(((byStatus.completed / closed) * 100).toFixed(1)) : 0;
+
+  return res.json({
+    success: true,
+    data: {
+      nurseId: nurse._id,
+      name: nurse.name,
+      phoneNumber: nurse.phoneNumber || null,
+      isAvailable: nurse.isAvailable,
+      commissionRate: rate,
+      rating: reviewAgg[0]?.avgRating
+        ? Number(reviewAgg[0].avgRating.toFixed(2))
+        : nurse.rating || 0,
+      totalReviews: reviewAgg[0]?.count ?? nurse.totalReviews ?? 0,
+      totalBookings,
+      byStatus,
+      completionRate,
+      completedBookings: byStatus.completed,
+      cancelledBookings: byStatus.cancelled,
+      revenue: {
+        total: completedRevenue,
+        settled: settledRevenue,
+        pendingSettlement: completedRevenue - settledRevenue,
+        platformCommission: platformShare,
+        nurseEarnings: completedRevenue - platformShare
+      },
+      lastDays: {
+        days,
+        completedBookings: recentAgg[0]?.count || 0,
+        revenue: recentAgg[0]?.totalRevenue || 0
+      }
+    }
+  });
+});
+
+// أعلى الممرضين دخلًا (ترتيب حسب أرباح الحجوزات المكتملة)
+const getTopEarningNurses = asyncHandler(async (req, res) => {
+  const days = Math.min(Math.max(parseInt(req.query.days, 10) || 30, 1), 365);
+  const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 10, 1), 50);
+  const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+
+  const match = { status: 'completed' };
+  if (req.query.allTime !== 'true') {
+    match.createdAt = { $gte: since };
+  }
+
+  const rows = await NursingBooking.aggregate([
+    { $match: match },
+    {
+      $group: {
+        _id: '$nurseId',
+        totalRevenue: { $sum: '$totalCost' },
+        completedBookings: { $sum: 1 }
+      }
+    },
+    { $sort: { totalRevenue: -1 } },
+    { $limit: limit },
+    {
+      $lookup: {
+        from: 'nurses',
+        localField: '_id',
+        foreignField: '_id',
+        as: 'nurse'
+      }
+    },
+    { $unwind: { path: '$nurse', preserveNullAndEmptyArrays: true } }
+  ]);
+
+  const data = rows.map((row, index) => {
+    const rate = row.nurse?.commissionRate ?? 10;
+    const platformShare = (row.totalRevenue * rate) / 100;
+    return {
+      rank: index + 1,
+      nurseId: row._id,
+      name: row.nurse?.name || 'غير معروف',
+      phoneNumber: row.nurse?.phoneNumber || null,
+      rating: row.nurse?.rating || 0,
+      totalReviews: row.nurse?.totalReviews || 0,
+      commissionRate: rate,
+      completedBookings: row.completedBookings,
+      totalRevenue: row.totalRevenue,
+      nurseEarnings: row.totalRevenue - platformShare,
+      platformCommission: platformShare
+    };
+  });
+
+  return res.json({
+    success: true,
+    count: data.length,
+    period: { days: req.query.allTime === 'true' ? null : days, allTime: req.query.allTime === 'true' },
+    data
+  });
+});
+
 module.exports = {
   listAllBookings, cancelBookingHandler, cancelBookingByNumberHandler,
   getCompletedBookingsForSettlement, settleBookings, getBookingDetails,
@@ -1955,7 +2101,8 @@ module.exports = {
   searchUsersForStaff, listDoctorsForStaff, listNursesForStaff,
   listStaffAccounts,
   listPatients, getPatientDetailsAndSummary, getPatientsAnalytics, togglePatientStatus,
-  getMostCancelledPatients
+  getMostCancelledPatients,
+  getNurseStats, getTopEarningNurses
 };
 
 const assignNurseHandler = asyncHandler(async (req, res) => {
