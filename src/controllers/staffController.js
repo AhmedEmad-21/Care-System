@@ -1,3 +1,5 @@
+const { splitBooking } = require('../utils/bookingFinance');
+const { getPricing } = require('../services/appSettingsService');
 const mongoose = require('mongoose');
 const asyncHandler = require('../utils/asyncHandler');
 const Doctor = require('../models/doctorModel');
@@ -169,6 +171,7 @@ const getCompletedBookingsForSettlement = asyncHandler(async (req, res) => {
     (a, b) => new Date(b.updatedAt || b.createdAt) - new Date(a.updatedAt || a.createdAt)
   );
 
+  const kmPctStaff = (await getPricing()).kmCommissionPct;
   let totalRevenue = 0;
   let totalCommission = 0;
   let settledCommission = 0;
@@ -178,7 +181,7 @@ const getCompletedBookingsForSettlement = asyncHandler(async (req, res) => {
     const cost = b.totalCost || 0;
     const provider = b.doctorId || b.nurseId;
     const rate = provider?.commissionRate || 10;
-    const commission = (cost * rate) / 100;
+    const commission = splitBooking(b, rate, kmPctStaff).platformCommission;
 
     totalRevenue += cost;
     totalCommission += commission;
@@ -286,6 +289,7 @@ const getProviderFinancialSummary = asyncHandler(async (req, res) => {
 
   const bookings = [...doctorBookings, ...nursingBookings];
 
+  const kmPctFin = (await getPricing()).kmCommissionPct;
   let totalRevenue = 0;
   let totalPlatformCommission = 0;
   let settledPlatformCommission = 0;
@@ -294,7 +298,7 @@ const getProviderFinancialSummary = asyncHandler(async (req, res) => {
 
   bookings.forEach((b) => {
     const cost = b.totalCost || 0;
-    const platformShare = (cost * rate) / 100;
+    const platformShare = splitBooking(b, rate, kmPctFin).platformCommission;
     const providerShare = cost - platformShare;
 
     totalRevenue += cost;

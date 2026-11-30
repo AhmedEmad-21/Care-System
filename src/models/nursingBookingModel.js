@@ -48,6 +48,8 @@ const nursingBookingSchema = new mongoose.Schema(
     nurseBonus: { type: Number, default: 0, min: 0 },
     // الفترة المطلوبة للزيارة (صباحي/مسائي/ليلي) — اختياري
     period: { type: String, default: null, trim: true },
+    requestedByPatient: { type: Boolean, default: false }, // حجز ممرض بعينه من البحث
+    needsAdmin: { type: Boolean, default: false },
     requestedTime: { type: String, default: null }, // HH:mm لطلبات day (خانة ساعة/نص ساعة)
     // now = طلب فوري بتعيين تلقائي لأقرب ممرض، day = طلب ليوم آخر بتعيين لاحق
     mode: { type: String, enum: ['now', 'day'], default: 'day' },

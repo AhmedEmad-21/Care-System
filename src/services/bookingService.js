@@ -317,6 +317,7 @@ const createNursingBooking = async ({ patientId, nurseId, serviceId, requestLoca
     serviceId,
     requestLocation: normalizedLocation,
     appointmentTime: appointmentTime || null,
+    requestedByPatient: true,
     distanceFee,
     distanceMeters,
     totalCost: serviceFinalPrice + distanceFee,

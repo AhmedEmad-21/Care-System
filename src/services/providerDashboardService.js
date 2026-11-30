@@ -1,3 +1,5 @@
+const { splitBooking } = require('../utils/bookingFinance');
+const { getPricing } = require('./appSettingsService');
 const Booking = require('../models/bookingModel');
 const NursingBooking = require('../models/nursingBookingModel');
 const Doctor = require('../models/doctorModel');
@@ -354,6 +356,7 @@ const getProviderSettlements = async ({ userId, startDate, endDate, isSettled })
     (a, b) => new Date(b.updatedAt) - new Date(a.updatedAt)
   );
 
+  const kmPct = (await getPricing()).kmCommissionPct;
   let totalRevenue = 0;
   let totalCommission = 0;
   let settledCommission = 0;
@@ -364,8 +367,9 @@ const getProviderSettlements = async ({ userId, startDate, endDate, isSettled })
 
   const formattedBookings = allBookings.map((b) => {
     const cost = b.totalCost || 0;
-    const commission = (cost * commissionRate) / 100;
-    const providerEarnings = cost - commission;
+    const fin = splitBooking(b, commissionRate, kmPct);
+    const commission = fin.platformCommission;
+    const providerEarnings = fin.nurseEarnings;
 
     totalRevenue += cost;
     totalCommission += commission;

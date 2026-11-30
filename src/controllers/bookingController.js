@@ -1,3 +1,4 @@
+const { sanitizeNursingForPatient } = require('../utils/patientBookingView');
 const mongoose = require('mongoose');
 const asyncHandler = require('../utils/asyncHandler');
 const Booking = require('../models/bookingModel');
@@ -72,7 +73,7 @@ const createNursingRequestHandler = asyncHandler(async (req, res) => {
     .populate('nurseId', NURSE_POPULATE_FIELDS)
     .populate('serviceId', 'name description basePrice imageUrl')
     .lean();
-  return res.status(201).json({ success: true, data: populated || booking });
+  return res.status(201).json({ success: true, data: sanitizeNursingForPatient(populated || booking.toObject()) });
 });
 
 const myBookings = asyncHandler(async (req, res) => {
@@ -171,7 +172,7 @@ const myBookings = asyncHandler(async (req, res) => {
     };
   });
 
-  const nursingBookings = rawNursingBookings.map((b) => {
+  const nursingBookings = rawNursingBookings.map(sanitizeNursingForPatient).map((b) => {
     const reviewData = reviewMap.get(b._id.toString()) || null;
     const isReviewed = Boolean(b.isReviewed) || Boolean(reviewData);
 
@@ -204,6 +205,7 @@ const getBookingByIdHandler = asyncHandler(async (req, res) => {
       .populate('serviceId', 'name description basePrice')
       .lean();
     type = 'nursing';
+    if (booking) booking = sanitizeNursingForPatient(booking);
   }
 
   if (!booking) {

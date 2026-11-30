@@ -2,7 +2,8 @@ const mongoose = require('mongoose');
 const NursingBooking = require('../models/nursingBookingModel');
 const { BadRequestError, NotFoundError, ForbiddenError } = require('../errors/appErrors');
 const { BOOKING_STATUSES } = require('../config/constants');
-const { getNursingSettings } = require('./appSettingsService');
+const { getNursingSettings, getPricing } = require('./appSettingsService');
+const NursingService = require('../models/nursingServiceModel');
 const { sendNotificationToUser } = require('./notificationService');
 const { getTodayDateString } = require('../utils/dateUtils');
 
@@ -91,10 +92,19 @@ const acceptBooking = async ({ nurseId, bookingId }) => {
   booking.status = BOOKING_STATUSES.CONFIRMED;
   await booking.save();
 
+  let nurseName = '';
+  try {
+    const Nurse = require('../models/nurseModel');
+    const n = await Nurse.findById(booking.nurseId).select('name').lean();
+    nurseName = n?.name || '';
+  } catch (e) { /* الاسم اختياري */ }
+  const moved = (booking.reassignCount || 0) > 0;
   await notifyPatient(
     booking,
-    'تم قبول طلبك',
-    `الممرض قبل طلبك #${booking.bookingNumber || ''}.`
+    moved ? 'تم تحويل طلبك لممرض آخر' : 'تم قبول طلبك',
+    moved
+      ? `الممرض ${nurseName} قبل طلبك #${booking.bookingNumber || ''}.`
+      : `الممرض ${nurseName} قبل طلبك #${booking.bookingNumber || ''}.`
   );
   return booking;
 };
@@ -121,6 +131,23 @@ const reassignBooking = async (booking) => {
     return booking;
   }
 
+  // سقف المحاولات: بعد maxAttempts ممرضين الطلب يروح للأدمن
+  const attemptsUsed = (booking.reassignCount || 0) + 1;
+  if (attemptsUsed >= (settings.maxAttempts || 3)) {
+    booking.nurseId = null;
+    booking.acceptanceStatus = null;
+    booking.acceptanceDeadline = null;
+    booking.needsAdmin = true;
+    await booking.save();
+    await notifyPatient(
+      booking,
+      'طلبك عند فريق الإدارة',
+      `طلبك #${booking.bookingNumber || ''} بقى عند فريقنا وهيتم تعيين ممرض يدويًا في أسرع وقت، وهنبلغك.`
+    );
+    return booking;
+  }
+
+  const pricing = await getPricing();
   let candidates = [];
   if (booking.requestLocation) {
     // require متأخر لتفادي الاعتماد الدائري مع خدمة التوزيع
@@ -130,6 +157,7 @@ const reassignBooking = async (booking) => {
       dateStr,
       excludeIds,
       limit: 5,
+      maxDistanceMeters: Number(pricing.autoExpandDistanceKm || 10) * 1000,
       checkHours: booking.mode === 'now',
       period: booking.period || null,
       timeStr: booking.requestedTime || null,
@@ -150,6 +178,20 @@ const reassignBooking = async (booking) => {
     return booking;
   }
 
+  // إعادة حساب المسافة والرسوم والبونص للممرض الجديد
+  try {
+    const { computeAssignmentPricing } = require('./nursingDispatchService');
+    const svc = await NursingService.findById(booking.serviceId).lean();
+    if (svc) {
+      const pr = computeAssignmentPricing(svc, nextNurse.distanceMeters, pricing);
+      booking.distanceMeters = pr.distanceMeters;
+      booking.distanceFee = pr.distanceFee;
+      booking.nurseBonus = pr.nurseBonus;
+      booking.totalCost = pr.totalCost;
+    }
+  } catch (e) {
+    console.error('Failed to reprice reassigned booking:', e.message);
+  }
   booking.nurseId = nextNurse._id;
   booking.assignedAt = new Date();
   booking.autoAssigned = true;
@@ -161,6 +203,11 @@ const reassignBooking = async (booking) => {
   booking.declineReason = null;
   await booking.save();
 
+  await notifyPatient(
+    booking,
+    booking.requestedByPatient ? 'تم تحويل طلبك لممرض آخر' : 'جاري تعيين ممرض آخر',
+    `بنرشّح ممرض تاني لطلبك #${booking.bookingNumber || ''}، وهنبلغك باسمه أول ما يقبل.`
+  );
   await notifyNurseUser(
     nextNurse,
     booking,

@@ -38,10 +38,13 @@ const setFeatureFlags = async (patch) => {
 
 const DEFAULT_PRICING = {
   distanceFeePerKm: 5,
-  freeKm: 0,
+  // أول كام كم مجاناً: ساوينا بحد 5 كم بتاع الممرض، فالرسوم بتبدأ بعد الحد
+  freeKm: 5,
   maxNurseDistanceKm: 5,
   autoExpandDistanceKm: 10,
   defaultNurseBonus: 0,
+  // نسبة عمولة المنصة من رسوم الكيلومترات الزيادة (الباقي للممرض)
+  kmCommissionPct: 10,
 };
 
 const DEFAULT_NURSING = {
@@ -51,6 +54,8 @@ const DEFAULT_NURSING = {
   autoReassign: true,
   // نصف قطر إثبات الإتمام بالمتر (الممرض لازم يكون جوه المسافة دي من عنوان المريض)
   completionRadiusMeters: 150,
+  // أقصى عدد ممرضين نجرب عليهم الطلب (أول تعيين + تحويلات) قبل ما يروح للأدمن
+  maxAttempts: 3,
 };
 
 const getNursingSettings = async () => {
@@ -64,6 +69,7 @@ const getNursingSettings = async () => {
   if (typeof stored.completionRadiusMeters === 'number' && stored.completionRadiusMeters > 0) {
     merged.completionRadiusMeters = stored.completionRadiusMeters;
   }
+  if (typeof stored.maxAttempts === 'number' && stored.maxAttempts >= 1) merged.maxAttempts = Math.floor(stored.maxAttempts);
   return merged;
 };
 
@@ -76,6 +82,9 @@ const setNursingSettings = async (patch) => {
   if (typeof (patch || {}).autoReassign === 'boolean') next.autoReassign = patch.autoReassign;
   if (typeof (patch || {}).completionRadiusMeters === 'number' && patch.completionRadiusMeters > 0) {
     next.completionRadiusMeters = Math.min(Math.max(patch.completionRadiusMeters, 20), 5000);
+  }
+  if (typeof (patch || {}).maxAttempts === 'number' && patch.maxAttempts >= 1) {
+    next.maxAttempts = Math.min(Math.floor(patch.maxAttempts), 20);
   }
   await AppSetting.findOneAndUpdate(
     { key: NURSING_KEY },
@@ -101,6 +110,7 @@ const setPricing = async (patch) => {
   Object.keys(DEFAULT_PRICING).forEach((k) => {
     if (typeof (patch || {})[k] === 'number' && patch[k] >= 0) next[k] = patch[k];
   });
+  next.kmCommissionPct = Math.min(next.kmCommissionPct, 100);
   await AppSetting.findOneAndUpdate(
     { key: PRICING_KEY },
     { key: PRICING_KEY, value: next },

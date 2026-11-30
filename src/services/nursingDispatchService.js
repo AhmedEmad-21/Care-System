@@ -14,6 +14,15 @@ const { getPricing, computeDistanceFee, getNursingSettings } = require('./appSet
 const { startAcceptanceWindow } = require('./nursingAcceptanceService');
 const { hasWeeklySchedule, getDayWindow, windowContains } = require('../utils/nurseSchedule');
 
+// سعر الحجز لممرض معيّن: الخدمة + رسوم الكيلومترات الزيادة (+ بونص قديم لو متفعّل)
+const computeAssignmentPricing = (service, distanceMeters, pricing) => {
+  const meters = Math.round(Number(distanceMeters || 0));
+  const distanceFee = computeDistanceFee(meters, pricing);
+  const beyondLimit = meters > (Number(pricing.maxNurseDistanceKm || 0) * 1000);
+  const nurseBonus = beyondLimit ? Number(pricing.defaultNurseBonus || 0) : 0;
+  return { distanceMeters: meters, distanceFee, nurseBonus, totalCost: computeFinalPrice(service) + distanceFee };
+};
+
 const primaryAddressOf = (user) => {
   const list = Array.isArray(user.addresses) ? user.addresses : [];
   const primary = list.find((a) => a.isPrimary) || list[0];
@@ -82,9 +91,20 @@ const findNearbyAvailableNurses = async ({ location, dateStr, excludeIds = [], l
     },
     { $limit: 100 },
   ]);
-  return rows
-    .filter((n) => isNurseWorkingOn(n, dateStr, day, timeStr) && (!checkHours || withinWorkingHours(n)))
-    .sort((a, b) => Math.round(a.distanceMeters / 500) - Math.round(b.distanceMeters / 500) || b.rating - a.rating)
+  const eligible = rows.filter((n) => isNurseWorkingOn(n, dateStr, day, timeStr) && (!checkHours || withinWorkingHours(n)));
+  // كسر التعادل الثالث: أقل عدد طلبات معلقة/مؤكدة لنفس اليوم
+  const load = new Map();
+  if (eligible.length > 1) {
+    const counts = await NursingBooking.aggregate([
+      { $match: { nurseId: { $in: eligible.map((n) => n._id) }, requestedDate: dateStr, status: { $in: [BOOKING_STATUSES.PENDING, BOOKING_STATUSES.CONFIRMED] } } },
+      { $group: { _id: '$nurseId', c: { $sum: 1 } } },
+    ]);
+    counts.forEach((r) => load.set(String(r._id), r.c));
+  }
+  return eligible
+    .map((n) => ({ ...n, todayLoad: load.get(String(n._id)) || 0 }))
+    .sort((a, b) => Math.round(a.distanceMeters / 500) - Math.round(b.distanceMeters / 500)
+      || (b.rating || 0) - (a.rating || 0) || a.todayLoad - b.todayLoad)
     .slice(0, limit);
 };
 
@@ -209,11 +229,11 @@ const assignNurseToBooking = async ({ bookingId, nurseId }) => {
   );
   try {
     await sendNotificationToUser({
-      userId: booking.patientId, title: 'تم تعيين ممرض لطلبك', body: `تم تعيين ${nurse.name} لطلبك #${booking.bookingNumber}.`,
+      userId: booking.patientId, title: 'جاري تأكيد ممرض لطلبك', body: `تم ترشيح ممرض لطلبك #${booking.bookingNumber} وبننتظر تأكيده، وهنبلغك أول ما يقبل.`,
       type: 'booking', data: { bookingId: String(booking._id), type: 'nursing' },
     });
   } catch (e) { console.error('Failed to notify patient:', e.message); }
   return booking;
 };
 
-module.exports = { createNursingRequest, assignNurseToBooking, findNearbyAvailableNurses, primaryAddressOf, slotMatchesPeriod };
+module.exports = { computeAssignmentPricing, createNursingRequest, assignNurseToBooking, findNearbyAvailableNurses, primaryAddressOf, slotMatchesPeriod };
