@@ -12,6 +12,48 @@ const staffController = require('../controllers/staffController');
 
 const router = express.Router();
 
+
+// إحصائيات الحجوزات والإيراد لكل محافظة ويوم (قراءة فقط). اليوم بتوقيت القاهرة.
+{
+  const asyncS = require('../utils/asyncHandler');
+  const mongooseS = require('mongoose');
+  const { BadRequestError: BadReq } = require('../errors/appErrors');
+  const cfg = require('../config/appConfig');
+  const dayRe = /^\d{4}-\d{2}-\d{2}$/;
+  router.get('/stats/governorate-daily', authMW, checkRoleMW('STAFF', 'ADMIN'), asyncS(async (req, res) => {
+    const NursingBookingS = require('../models/nursingBookingModel');
+    const tzName = (cfg.appConfig && cfg.appConfig.timezone) || 'Africa/Cairo';
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: tzName, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+    const from = req.query.from || new Date(Date.now() - 29 * 86400000).toLocaleDateString('en-CA', { timeZone: tzName });
+    const to = req.query.to || today;
+    if (!dayRe.test(from) || !dayRe.test(to) || from > to) throw new BadReq('نطاق التاريخ غير صحيح');
+    if ((new Date(to) - new Date(from)) / 86400000 > 92) throw new BadReq('أقصى نطاق 92 يوم');
+    const match = {};
+    if (req.query.governorateId) {
+      if (!mongooseS.isValidObjectId(req.query.governorateId)) throw new BadReq('محافظة غير صحيحة');
+      match.governorateId = new mongooseS.Types.ObjectId(req.query.governorateId);
+    }
+    const rows = await NursingBookingS.aggregate([
+      { $match: match },
+      { $addFields: { day: { $ifNull: ['$requestedDate', { $dateToString: { format: '%Y-%m-%d', date: { $ifNull: ['$appointmentTime', '$createdAt'] }, timezone: tzName } }] } } },
+      { $match: { day: { $gte: from, $lte: to } } },
+      { $group: {
+        _id: { day: '$day', governorateId: '$governorateId' },
+        bookings: { $sum: 1 },
+        completed: { $sum: { $cond: [{ $eq: ['$status', 'completed'] }, 1, 0] } },
+        cancelled: { $sum: { $cond: [{ $in: ['$status', ['cancelled', 'rejected']] }, 1, 0] } },
+        revenue: { $sum: { $cond: [{ $eq: ['$status', 'completed'] }, { $ifNull: ['$totalCost', 0] }, 0] } },
+      } },
+      { $lookup: { from: 'governorates', localField: '_id.governorateId', foreignField: '_id', as: 'g' } },
+      { $project: { _id: 0, day: '$_id.day', governorateId: '$_id.governorateId', governorate: { $ifNull: [{ $arrayElemAt: ['$g.name', 0] }, null] }, bookings: 1, completed: 1, cancelled: 1, revenue: 1 } },
+      { $sort: { day: -1, governorate: 1 } },
+    ]);
+    const totals = rows.reduce((t, r) => ({ bookings: t.bookings + r.bookings, completed: t.completed + r.completed, cancelled: t.cancelled + r.cancelled, revenue: t.revenue + r.revenue }), { bookings: 0, completed: 0, cancelled: 0, revenue: 0 });
+    res.set('Cache-Control', 'no-store');
+    res.json({ success: true, data: { from, to, totals, rows } });
+  }));
+}
+
 // طلبات انضمام التمريض (من نموذج التطبيق العام): الاستاف والأدمن بس
 {
   const asyncH = require('../utils/asyncHandler');
