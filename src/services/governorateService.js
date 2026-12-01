@@ -36,10 +36,13 @@ const resolvePatientScope = async ({ user, address = null }) => {
   if (!gov) throw new BadRequestError('محافظتك المختارة غير موجودة، اختار محافظة من جديد');
   if (!gov.isActive) throw new BadRequestError(`الخدمة غير متاحة حاليًا في محافظة ${gov.name}`);
   if (address) {
-    if (!address.governorateId) {
+    // عنوان قديم اتسجل قبل ما المريض يختار محافظته (governorateId فاضي): بنعتبره في محافظة المريض
+    // المختارة، زي ما بنعمل لما المريض يضيف عنوان جديد من غير ما يبعت محافظة.
+    const addressGovId = address.governorateId || user.governorateId;
+    if (!addressGovId) {
       throw new BadRequestError(`حدّد محافظة العنوان (${gov.name}) من تعديل العنوان قبل الحجز`);
     }
-    if (!sameId(address.governorateId, gov._id)) {
+    if (!sameId(addressGovId, gov._id)) {
       let other = null;
       try { other = await Governorate.findById(address.governorateId).select('name').lean(); } catch (e) { /* ignore */ }
       throw new BadRequestError(
@@ -48,6 +51,26 @@ const resolvePatientScope = async ({ user, address = null }) => {
     }
   }
   return gov;
+};
+
+// عنوان قديم من غير محافظة: بنثبّت عليه محافظة المريض المختارة مرة واحدة عشان البيانات تتصلح
+// والحارس يفضل شغال على العنوان اللي بيتغير لمحافظة تانية بالفعل.
+const tagUntaggedAddresses = async ({ userId, governorateId, addressId = null }) => {
+  if (!userId || !governorateId) return;
+  try {
+    if (addressId && isValidId(addressId)) {
+      await User.updateOne(
+        { _id: userId, addresses: { $elemMatch: { _id: addressId, governorateId: null } } },
+        { $set: { 'addresses.$.governorateId': governorateId } }
+      );
+    } else {
+      await User.updateOne(
+        { _id: userId, 'addresses.governorateId': null },
+        { $set: { 'addresses.$[a].governorateId': governorateId } },
+        { arrayFilters: [{ 'a.governorateId': null }] }
+      );
+    }
+  } catch (e) { /* مش مانع للحجز */ }
 };
 
 // طلب ممرض بعينه: لازم الممرض يكون في محافظة المريض
@@ -68,5 +91,5 @@ const countsByGovernorate = async () => {
 };
 
 module.exports = {
-  ensureDefaultGovernorates, getGovernorateOrThrow, resolvePatientScope, assertNurseInGovernorate, countsByGovernorate, sameId, isValidId,
+  ensureDefaultGovernorates, getGovernorateOrThrow, resolvePatientScope, assertNurseInGovernorate, countsByGovernorate, sameId, isValidId, tagUntaggedAddresses,
 };

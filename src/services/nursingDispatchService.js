@@ -1,6 +1,6 @@
 const { signQuote, readQuote, lockPrice, updateActualDistance } = require('../utils/lockedNursingPrice');
 const mongoose = require('mongoose');
-const { resolvePatientScope } = require('./governorateService');
+const { resolvePatientScope, tagUntaggedAddresses } = require('./governorateService');
 const Nurse = require('../models/nurseModel');
 const NursingBooking = require('../models/nursingBookingModel');
 const NursingService = require('../models/nursingServiceModel');
@@ -34,7 +34,7 @@ const primaryAddressOf = (user) => {
     return { text: primary.text, location: primary.location, governorateId: primary.governorateId || null };
   }
   if (user.location && Array.isArray(user.location.coordinates)) {
-    return { text: user.address, location: user.location };
+    return { text: user.address, location: user.location, governorateId: user.governorateId || null };
   }
   return null;
 };
@@ -160,6 +160,12 @@ const createNursingRequest = async ({ patientId, serviceId, packageId, when, dat
   }
   addr = addr || primaryAddressOf(user);
   if (!addr) throw new BadRequestError('يرجى إضافة عنوان وتحديده على الخريطة أولاً');
+
+  // عنوان قديم من غير محافظة (اتسجل قبل اختيار المحافظة): نثبّت عليه محافظة المريض بدل ما نوقف الحجز
+  if (!addr.governorateId && user.governorateId) {
+    await tagUntaggedAddresses({ userId: user._id, governorateId: user.governorateId, addressId });
+    addr = { ...addr, governorateId: user.governorateId };
+  }
 
   // نطاق المحافظة (لو المريض اختار محافظة): الخدمة مفعّلة + عنوان الحجز في نفس المحافظة
   const govScope = await resolvePatientScope({ user, address: addr });

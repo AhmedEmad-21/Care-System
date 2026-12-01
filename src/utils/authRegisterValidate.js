@@ -13,6 +13,7 @@ module.exports = {
     },
     phoneNumber: { type: "string", pattern: "^01[0125][0-9]{8}$" },
     address: { type: "string", minLength: 1 },
+    governorateId: { type: "string", minLength: 1 },
     profileImage: { type: "string", minLength: 1 },
     location: {
       type: "object",

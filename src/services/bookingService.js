@@ -1,6 +1,6 @@
 const { lockPrice, signQuote, readQuote } = require('../utils/lockedNursingPrice');
 const mongoose = require('mongoose');
-const { resolvePatientScope, assertNurseInGovernorate } = require('./governorateService');
+const { resolvePatientScope, assertNurseInGovernorate, tagUntaggedAddresses } = require('./governorateService');
 const Booking = require('../models/bookingModel');
 const NursingBooking = require('../models/nursingBookingModel');
 const Doctor = require('../models/doctorModel');
@@ -258,7 +258,12 @@ const createNursingBooking = async ({ patientId, nurseId, serviceId, requestLoca
 
   // نطاق المحافظة (لو المريض اختار محافظة): العنوان الأساسي والممرض لازم يكونوا في محافظته
   const scopeUser = await User.findById(patientId).lean();
-  const scopeAddr = scopeUser && Array.isArray(scopeUser.addresses) ? (scopeUser.addresses.find((a) => a.isPrimary) || scopeUser.addresses[0] || {}) : {};
+  let scopeAddr = scopeUser && Array.isArray(scopeUser.addresses) ? (scopeUser.addresses.find((a) => a.isPrimary) || scopeUser.addresses[0] || {}) : {};
+  // عنوان قديم من غير محافظة: نثبّت عليه محافظة المريض بدل ما نوقف الحجز
+  if (scopeUser && scopeUser.governorateId && !scopeAddr.governorateId) {
+    await tagUntaggedAddresses({ userId: scopeUser._id, governorateId: scopeUser.governorateId });
+    scopeAddr = { ...scopeAddr, governorateId: scopeUser.governorateId };
+  }
   const govScope = await resolvePatientScope({ user: scopeUser, address: scopeUser && scopeUser.governorateId ? scopeAddr : null });
   if (govScope) assertNurseInGovernorate(nurse, govScope._id);
 

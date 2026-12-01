@@ -46,9 +46,11 @@ await NB.deleteMany({});
 // patient picks governorate
 r=await call('PUT','/api/governorates/me',P,{governorateId:String(fay._id)});T('patient selects governorate',r.s===200&&r.j.data.governorate.name==='الفيوم');
 r=await call('GET','/api/governorates/me',P);T('selection is saved on the account',r.j.data.governorate&&r.j.data.governorate.id===String(fay._id));
-// address without governorate must be fixed first
+// address without governorate (legacy): it gets tagged with the patient's chosen governorate, not blocked
 r=await call('POST','/api/bookings/nursing-request',P,{serviceId:String(svc._id),when:'now'});
-T('address with no governorate: booking blocked with a clear message',r.s===400&&/محافظة العنوان/.test(r.j.message||''),'s='+r.s+' '+(r.j.message||''));
+let addrAfter=await User.findById(patient._id).lean();
+T('legacy address without governorate is tagged with the chosen governorate (booking not blocked)',r.s===201&&String(addrAfter.addresses[0].governorateId)===String(fay._id),'s='+r.s+' '+(r.j.message||''));
+await NB.deleteMany({});
 const addrId=String((await User.findById(patient._id).lean()).addresses[0]._id);
 // address in another governorate: blocked, no auto change
 r=await call('PATCH','/api/users/addresses/'+addrId+'/governorate',P,{governorateId:String(giza._id)});T('address governorate can be set',r.s===200);

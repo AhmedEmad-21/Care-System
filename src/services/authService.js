@@ -16,6 +16,7 @@ const { issueToken, verifyToken: verifyAccessToken, revokeToken } = require('./t
 const { resolveProfileImage } = require('../utils/profileImage');
 const { sendPasswordResetOtp } = require('./emailService');
 const { normalizeGeoPoint } = require('../utils/geoPoint');
+const { getGovernorateOrThrow } = require('./governorateService');
 const { generateFirebaseCustomToken } = require('../config/firebase');
 
 const normalizeEmail = (value) => String(value || '').trim().toLowerCase();
@@ -309,6 +310,15 @@ const registerUser = async (payload) => {
   validatePasswordStrength(password);
   const emailNormalized = normalizeEmail(email);
   const normalizedLocation = normalizeGeoPoint(location, 'location');
+
+  // المحافظة اختيارية عند التسجيل: لو اتبعتت لازم تكون موجودة ومفعّلة
+  if (otherData.governorateId) {
+    const gov = await getGovernorateOrThrow(otherData.governorateId);
+    if (!gov.isActive) throw new BadRequestError(`الخدمة غير متاحة حاليًا في محافظة ${gov.name}`);
+    otherData.governorateId = gov._id;
+  } else {
+    delete otherData.governorateId;
+  }
   
   if (await User.findOne({ email: emailNormalized })) {
     throw new ConflictError('البريد الإلكتروني مستخدم بالفعل');
