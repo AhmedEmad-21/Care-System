@@ -161,6 +161,13 @@ T('ENFORCED MODE: no booking created',(await NB.countDocuments({patientId:legacy
 r=await call2('POST','/api/bookings/nursing',PL,{serviceId:String(svc._id),requestLocation:pt(0),nurseId:String(nB.n._id)});
 T('ENFORCED MODE: specific-nurse booking by unclassified patient blocked',r.s===400,'s='+r.s);
 srv2.kill();
+
+// ===== deleted account cannot continue with an old access token =====
+const gone=await mkUser('Patient',6,0);const GT=tokOf(gone);
+r=await call('GET','/api/governorates/me',GT);T('live account token works',r.s===200);
+await User.deleteOne({_id:gone._id});
+r=await call('GET','/api/governorates/me',GT);T('deleted account: old access token rejected (401)',r.s===401,'s='+r.s);
+r=await call('PUT','/api/governorates/me',GT,{governorateId:String(fay._id)});T('deleted account: cannot write with old token',r.s===401,'s='+r.s);
 // pricing untouched
 T('pricing endpoint unchanged (30 fixed visit fee)',(await call('GET','/api/app-config/pricing')).j.data.patientVisitFee===30);
 console.log('\nTOTAL',results.length,'PASS',results.filter(x=>x.ok).length,'FAIL',results.filter(x=>!x.ok).length);

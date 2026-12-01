@@ -1,5 +1,6 @@
 const { verifyToken } = require('../services/tokenService');
 const { UnauthorizedError } = require('../errors/appErrors');
+const User = require('../models/userModel');
 
 // Authenticate requests by verifying JWT once and attaching user to req
 module.exports = async function authMW(req, res, next) {
@@ -18,6 +19,13 @@ module.exports = async function authMW(req, res, next) {
       if (verified?.tokenType && verified.tokenType !== 'access') {
         return next(new UnauthorizedError('Unauthorized: access token required'));
       }
+    // الحساب المحذوف ما يكملش بجلسة قديمة: التوكن لازم يشاور على مستخدم موجود
+    const tokenUserId = verified && (verified.id || verified._id);
+    if (tokenUserId) {
+      let exists = true;
+      try { exists = !!(await User.exists({ _id: tokenUserId })); } catch (e) { exists = true; }
+      if (!exists) return next(new UnauthorizedError('Unauthorized: account no longer exists'));
+    }
     req.user = verified;
     if (req.user) {
       if (req.user.id && !req.user._id) req.user._id = req.user.id;
