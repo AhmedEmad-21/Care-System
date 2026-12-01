@@ -33,22 +33,33 @@ const router = express.Router();
       if (!mongooseS.isValidObjectId(req.query.governorateId)) throw new BadReq('محافظة غير صحيحة');
       match.governorateId = new mongooseS.Types.ObjectId(req.query.governorateId);
     }
-    const rows = await NursingBookingS.aggregate([
-      { $match: match },
-      { $addFields: { day: { $ifNull: ['$requestedDate', { $dateToString: { format: '%Y-%m-%d', date: { $ifNull: ['$appointmentTime', '$createdAt'] }, timezone: tzName } }] } } },
-      { $match: { day: { $gte: from, $lte: to } } },
-      { $group: {
-        _id: { day: '$day', governorateId: '$governorateId' },
-        bookings: { $sum: 1 },
-        completed: { $sum: { $cond: [{ $eq: ['$status', 'completed'] }, 1, 0] } },
-        cancelled: { $sum: { $cond: [{ $in: ['$status', ['cancelled', 'rejected']] }, 1, 0] } },
-        revenue: { $sum: { $cond: [{ $eq: ['$status', 'completed'] }, { $ifNull: ['$totalCost', 0] }, 0] } },
-      } },
-      { $lookup: { from: 'governorates', localField: '_id.governorateId', foreignField: '_id', as: 'g' } },
-      { $project: { _id: 0, day: '$_id.day', governorateId: '$_id.governorateId', governorate: { $ifNull: [{ $arrayElemAt: ['$g.name', 0] }, null] }, bookings: 1, completed: 1, cancelled: 1, revenue: 1 } },
-      { $sort: { day: -1, governorate: 1 } },
-    ]);
-    const totals = rows.reduce((t, r) => ({ bookings: t.bookings + r.bookings, completed: t.completed + r.completed, cancelled: t.cancelled + r.cancelled, revenue: t.revenue + r.revenue }), { bookings: 0, completed: 0, cancelled: 0, revenue: 0 });
+    // حساب في الكود بنفس دالة التسويات (splitBooking) عشان الأرقام تطابق صفحة التسويات
+    const { splitBooking } = require('../utils/bookingFinance');
+    const { getPricing } = require('../services/appSettingsService');
+    const { cairoDateString } = require('../services/sameDayRule');
+    const kmPct = (await getPricing()).kmCommissionPct;
+    const list = await NursingBookingS.find(match)
+      .select('status totalCost requestedDate appointmentTime createdAt governorateId nurseId priceLocked servicePriceSnapshot distanceFee patientDistanceFee kmCommissionPctSnapshot')
+      .populate('nurseId', 'commissionRate').populate('governorateId', 'name').lean();
+    const map = new Map();
+    for (const b of list) {
+      const day = b.requestedDate || cairoDateString(b.appointmentTime || b.createdAt);
+      if (day < from || day > to) continue;
+      const gid = b.governorateId ? String(b.governorateId._id || b.governorateId) : null;
+      const k = day + '|' + gid;
+      const r = map.get(k) || { day, governorateId: gid, governorate: b.governorateId && b.governorateId.name ? b.governorateId.name : null, bookings: 0, completed: 0, cancelled: 0, revenue: 0, platformNet: 0 };
+      r.bookings += 1;
+      if (b.status === 'completed') {
+        r.completed += 1;
+        r.revenue += Number(b.totalCost || 0);
+        const rate = b.nurseId && b.nurseId.commissionRate != null ? b.nurseId.commissionRate : 10;
+        r.platformNet += splitBooking(b, rate, kmPct).platformCommission;
+      } else if (b.status === 'cancelled' || b.status === 'rejected') r.cancelled += 1;
+      map.set(k, r);
+    }
+    const rows = [...map.values()].map((r) => ({ ...r, platformNet: Math.round(r.platformNet * 100) / 100 }))
+      .sort((x, y) => (x.day < y.day ? 1 : x.day > y.day ? -1 : String(x.governorate).localeCompare(String(y.governorate))));
+    const totals = rows.reduce((t, r) => ({ bookings: t.bookings + r.bookings, completed: t.completed + r.completed, cancelled: t.cancelled + r.cancelled, revenue: t.revenue + r.revenue, platformNet: Math.round((t.platformNet + r.platformNet) * 100) / 100 }), { bookings: 0, completed: 0, cancelled: 0, revenue: 0, platformNet: 0 });
     res.set('Cache-Control', 'no-store');
     res.json({ success: true, data: { from, to, totals, rows } });
   }));

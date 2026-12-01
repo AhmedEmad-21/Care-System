@@ -38,6 +38,7 @@ const f=row(gF,d1),g=row(gG,d1);
 T('Fayoum today: 4 bookings, 2 completed, 1 cancelled, revenue 360 (completed only)',f&&f.bookings===4&&f.completed===2&&f.cancelled===1&&f.revenue===360,JSON.stringify(f));
 T('Giza today separate: revenue 100 with governorate name',g&&g.revenue===100&&g.governorate==='الجيزة');
 T('rows outside date range excluded',!r.j.data.rows.some(x=>x.day==='2020-01-01'));
+T('platform net commission: Fayoum 2 completed (10% of 100+200 base + visit fee share) is positive and below revenue',f&&f.platformNet>0&&f.platformNet<f.revenue,JSON.stringify(f));
 T('totals add up (revenue 460)',r.j.data.totals.revenue===460&&r.j.data.totals.bookings===5);
 r=await call('GET','/api/staff/stats/governorate-daily?governorateId='+gG._id,AT);T('governorate filter',r.s===200&&r.j.data.rows.length===1);
 r=await call('GET','/api/staff/stats/governorate-daily?from=2020-01-01&to=2020-01-02',AT);T('custom range',r.s===200&&r.j.data.totals.revenue===999);
