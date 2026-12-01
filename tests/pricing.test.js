@@ -122,11 +122,15 @@ T('specific nurse: patient sees "requested nurse" (name visible before reassign)
 require('fs').writeFileSync('/tmp/srvlog.txt',log);const id2=String(db._id);
 await call('POST','/api/provider-dashboard/bookings/'+id2+'/decline',nt(2),{reason:'x'});
 db=await NB.findById(id2).lean();mv2=(await myb(P)).find(x=>String(x._id)===id2);
-T('specific nurse declined: goes to next nurse, name hidden, flagged reassigned',db.reassignCount===1&&mv2.nurseId==null&&mv2.reassigned===true);
-const nextIdx=nurses.findIndex(x=>String(x.n._id)===String(db.nurseId));
-await call('POST','/api/provider-dashboard/bookings/'+id2+'/accept',nt(nextIdx));
-mv2=(await myb(P)).find(x=>String(x._id)===id2);
-T('specific nurse: other nurse accepted -> name shown with reassigned flag',mv2.nurseId&&mv2.reassigned===true,mv2.nurseId?.name);
+// القاعدة الموحدة: رفض الممرض المختار لحجز يوم ما بيحوّلش تلقائيًا لممرض تاني — بيرجع لطابور الاستاف
+T('specific nurse declined (day): NO auto-cascade, back to staff queue (nurseId null)',db.nurseId===null&&db.acceptanceStatus===null,'nurseId '+db.nurseId);
+T('specific nurse declined: patient notified "طلبك قيد التعيين"',(await notifs(patient._id)).some(n=>/قيد التعيين/.test(n.title+n.body)));
+r=await call('PATCH','/api/staff/bookings/'+id2+'/assign-nurse',A,{nurseId:String(nurses[0].n._id)});
+db=await NB.findById(id2).lean();
+T('staff manual assign: replacement nurse assigned, window opened',r.s===200&&String(db.nurseId)===String(nurses[0].n._id)&&db.acceptanceStatus==='pending','s='+r.s);
+await call('POST','/api/provider-dashboard/bookings/'+id2+'/accept',nt(0));
+db=await NB.findById(id2).lean();mv2=(await myb(P)).find(x=>String(x._id)===id2);
+T('specific nurse: assigned nurse accepted -> confirmed, name shown',db.status==='confirmed'&&mv2.nurseId&&mv2.nurseId.name==='nurse10','status '+db.status+' '+(mv2.nurseId?.name||'no nurse'));
 // I. discount
 await cancelAll();r=await call('POST','/api/bookings/nursing-request',P,{serviceId:String(svcD._id),when:'now'});db=await NB.findOne({patientId:patient._id}).sort({createdAt:-1}).lean();
 T('service discount 10% applied: 200 -> 180',r.s===201&&db.totalCost===210,'total '+db?.totalCost);
