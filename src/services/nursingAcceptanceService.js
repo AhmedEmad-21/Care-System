@@ -123,7 +123,11 @@ const reassignBooking = async (booking) => {
     ...(booking.nurseId ? [booking.nurseId] : []),
   ];
 
-  if (!settings.autoReassign) {
+  // الفلو الجديد: حجوزات "يوم محدد" ما بتتحوّلش تلقائيًا لممرض تاني لو الممرض
+  // المختار رفض أو ما ردش — بترجع لطابور اللوحة والاستاف بيعيّن ممرض قرب وقت
+  // المعاد (لأن التوفر الحقيقي بيتعرف ساعتها). التحويل التلقائي يفضل لطلبات
+  // "دلوقتي" بس، لأن معادها فعلًا دلوقتي.
+  if (!settings.autoReassign || booking.mode === 'day') {
     booking.nurseId = null;
     booking.acceptanceStatus = null;
     booking.acceptanceDeadline = null;
