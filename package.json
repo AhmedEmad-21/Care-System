@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node src/app.js",
     "dev": "nodemon src/app.js",
-    "test": "node tests/nursing-flow.test.js && node tests/pricing.test.js && node tests/governorates.test.js && node tests/same-day.test.js && node tests/nurse-applications.test.js"
+    "test": "node tests/nursing-flow.test.js && node tests/pricing.test.js && node tests/governorates.test.js && node tests/same-day.test.js && node tests/nurse-applications.test.js && node tests/reviews.test.js"
   },
   "keywords": [],
   "author": "",
