@@ -38,9 +38,10 @@ const removeDeviceToken = async ({ userId, fcmToken }) => {
   return result.deletedCount > 0;
 };
 
-const getUserNotifications = async ({ userId }) => {
+const getUserNotifications = async ({ userId, limit = 100 }) => {
+  const cap = Math.min(Math.max(parseInt(limit, 10) || 100, 1), 200);
   const [notifications, unreadCount] = await Promise.all([
-    Notification.find({ userId }).sort({ createdAt: -1 }).lean(),
+    Notification.find({ userId }).sort({ createdAt: -1 }).limit(cap).lean(),
     Notification.countDocuments({ userId, isRead: false }),
   ]);
 

@@ -30,7 +30,7 @@ const deleteFcmToken = asyncHandler(async (req, res) => {
 
 const listNotifications = asyncHandler(async (req, res) => {
   const userId = req.user.id || req.user._id;
-  const result = await notificationService.getUserNotifications({ userId });
+  const result = await notificationService.getUserNotifications({ userId, limit: req.query.limit });
 
   return res.json({
     status: 'success',

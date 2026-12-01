@@ -32,7 +32,7 @@ const setAvail=async(idxs,v)=>{for(const k of idxs)await Nurse.updateOne({_id:nu
 const notifs=async(uid)=>Notif.find({userId:uid}).sort({createdAt:1}).lean();
 const myb=async(tok)=>(await call('GET','/api/bookings/my-bookings',tok)).j.data.nursingBookings;
 const nowReq=async(tok,svcId=svc._id)=>call('POST','/api/bookings/nursing-request',tok,{serviceId:String(svcId),when:'now'});
-const cancelAll=async()=>{await NB.updateMany({status:'pending'},{status:'cancelled',acceptanceStatus:null});};
+const cancelAll=async()=>{await NB.updateMany({status:{$in:['pending','confirmed']}},{status:'cancelled',acceptanceStatus:null});};
 // pricing defaults check
 let pr=(await call('GET','/api/app-config/pricing')).j.data;
 T('settings: default freeKm=5, km=5, commission 10%',pr.freeKm===5&&pr.distanceFeePerKm===5&&pr.kmCommissionPct===10,JSON.stringify(pr));
@@ -101,7 +101,7 @@ const dayOfTmr=new Date(tmr).getDay();
 await Nurse.updateMany({},{weeklySchedule:[{day:dayOfTmr,start:'13:00',end:'18:00'}]});
 r=await call('POST','/api/bookings/nursing-request',P,{serviceId:String(svc._id),when:'day',date:tmr,time:'10:30'});
 T('another day: time outside every nurse schedule -> rejected',r.s===400,'s='+r.s);
-r=await call('POST','/api/bookings/nursing-request',P,{serviceId:String(svc._id),when:'day',date:tmr,time:'14:00'});
+await cancelAll();r=await call('POST','/api/bookings/nursing-request',P,{serviceId:String(svc._id),when:'day',date:tmr,time:'14:00'});
 T('another day: time inside schedule -> accepted',r.s===201,'s='+r.s);
 await Nurse.updateMany({},{weeklySchedule:[],offDays:[dayOfTmr]});
 r=await call('POST','/api/bookings/nursing-request',P,{serviceId:String(svc._id),when:'day',date:tmr,time:'11:00'});
@@ -128,7 +128,7 @@ await call('POST','/api/provider-dashboard/bookings/'+id2+'/accept',nt(nextIdx))
 mv2=(await myb(P)).find(x=>String(x._id)===id2);
 T('specific nurse: other nurse accepted -> name shown with reassigned flag',mv2.nurseId&&mv2.reassigned===true,mv2.nurseId?.name);
 // I. discount
-r=await call('POST','/api/bookings/nursing-request',P,{serviceId:String(svcD._id),when:'now'});db=await NB.findOne({patientId:patient._id}).sort({createdAt:-1}).lean();
+await cancelAll();r=await call('POST','/api/bookings/nursing-request',P,{serviceId:String(svcD._id),when:'now'});db=await NB.findOne({patientId:patient._id}).sort({createdAt:-1}).lean();
 T('service discount 10% applied: 200 -> 180 + fixed visit fee 30',r.s===201&&db.totalCost===210,'total '+db?.totalCost);
 // J. cancel
 r=await call('POST','/api/staff/bookings/'+db._id+'/cancel',A,{reason:'test'});
@@ -172,7 +172,7 @@ T('package: services total after service discounts (100+180=280), package 10% ->
 
 // package booking uses same one-nurse acceptance engine
 await cancelAll(); await setAvail([0,1,2,3,4],true);
-r=await call('POST','/api/bookings/nursing-request',P,{packageId:String(p0._id),when:'now'});
+await cancelAll();r=await call('POST','/api/bookings/nursing-request',P,{packageId:String(p0._id),when:'now'});
 T('package request created',r.s===201||r.s===200,'s='+r.s);
 const pb=r.j.data; let pdb=await NB.findById(pb._id).lean();
 T('package: one booking + one nurse, full services snapshot, price 252 + fixed visit fee 30',!!pdb.nurseId&&String(pdb.packageId)===String(p0._id)&&pdb.packageServices.length===2&&pdb.packagePrice===252&&pdb.totalCost===252+30);

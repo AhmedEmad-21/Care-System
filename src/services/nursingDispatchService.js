@@ -131,6 +131,8 @@ const notifyNurse = async (nurse, booking, title, body) => {
 
 // طلب خدمة تمريض بدون اختيار ممرض.
 // when = 'now': تعيين تلقائي لأقرب ممرض متاح. when = 'day': يُسجل بدون ممرض ويُعيَّن لاحقاً.
+const { assertNoIncompleteSameDay, cairoDateString } = require('./sameDayRule');
+
 const createNursingRequest = async ({ patientId, serviceId, packageId, when, date, addressId, period = null, time = null, quoteOnly = false, quoteToken = null }) => {
   const user = await User.findById(patientId).lean();
   if (!user) throw new NotFoundError('User not found');
@@ -163,7 +165,13 @@ const createNursingRequest = async ({ patientId, serviceId, packageId, when, dat
   const govScope = await resolvePatientScope({ user, address: addr });
   const governorateId = govScope ? govScope._id : null;
   const requestLocation = normalizeGeoPoint(addr.location, 'requestLocation');
-  const todayStr = getTodayDateString(new Date());
+  const todayStr = cairoDateString(new Date());
+
+  // قاعدة اليوم الواحد: خدمة غير مكتملة في نفس اليوم (بتوقيت القاهرة) بتمنع طلب تاني
+  await assertNoIncompleteSameDay({
+    patientId,
+    dateStr: when === 'now' ? todayStr : (/^\d{4}-\d{2}-\d{2}$/.test(date || '') ? date : null),
+  });
 
   const scope = { patientId: String(patientId), serviceId: serviceId || null, packageId: packageId || null, when, date: date || null, time: time || null, address: requestLocation.coordinates };
   const lockedQuote = quoteToken ? readQuote(quoteToken, scope) : null;

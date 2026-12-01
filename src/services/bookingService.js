@@ -46,7 +46,11 @@ const assertNoDuplicateProviderBooking = async ({ patientId, providerField, prov
   }
 };
 
+const { assertNoIncompleteSameDay, cairoDateString } = require('./sameDayRule');
 const assertNoSameDayBooking = async ({ patientId, appointmentTime }) => {
+  if (appointmentTime && !isNaN(new Date(appointmentTime).getTime())) {
+    return assertNoIncompleteSameDay({ patientId, dateStr: cairoDateString(new Date(appointmentTime)) });
+  }
   const { start, end } = getDayBounds(appointmentTime);
 
   const bookingOnSameDay = await Booking.findOne({
