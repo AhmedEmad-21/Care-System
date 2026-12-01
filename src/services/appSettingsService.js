@@ -57,6 +57,12 @@ const DEFAULT_NURSING = {
   completionRadiusMeters: 150,
   // أقصى عدد ممرضين نجرب عليهم الطلب (أول تعيين + تحويلات) قبل ما يروح للأدمن
   maxAttempts: 3,
+  // حجوزات "يوم محدد" من غير ممرض مختار: السيستم يبدأ التوزيع التلقائي قبل المعاد بعدد الساعات دي
+  autoAssignBeforeHours: 4,
+  // حجز فوري (دلوقتي) فات عليه المدة دي من غير ممرض متأكد: وقف التحويل التلقائي وإرساله للاستاف
+  unassignedStaleMinutes: 25,
+  // لو فاضل على معاد حجز اليوم المحدد أقل من كده دقيقة من غير ممرض: وقف التحويل التلقائي وإرساله للاستاف
+  cascadeCutoffMinutes: 30,
 };
 
 const getNursingSettings = async () => {
@@ -71,6 +77,15 @@ const getNursingSettings = async () => {
     merged.completionRadiusMeters = stored.completionRadiusMeters;
   }
   if (typeof stored.maxAttempts === 'number' && stored.maxAttempts >= 1) merged.maxAttempts = Math.floor(stored.maxAttempts);
+  if (typeof stored.autoAssignBeforeHours === 'number' && stored.autoAssignBeforeHours >= 1) {
+    merged.autoAssignBeforeHours = Math.floor(stored.autoAssignBeforeHours);
+  }
+  if (typeof stored.unassignedStaleMinutes === 'number' && stored.unassignedStaleMinutes >= 1) {
+    merged.unassignedStaleMinutes = Math.floor(stored.unassignedStaleMinutes);
+  }
+  if (typeof stored.cascadeCutoffMinutes === 'number' && stored.cascadeCutoffMinutes >= 1) {
+    merged.cascadeCutoffMinutes = Math.floor(stored.cascadeCutoffMinutes);
+  }
   return merged;
 };
 
@@ -86,6 +101,15 @@ const setNursingSettings = async (patch) => {
   }
   if (typeof (patch || {}).maxAttempts === 'number' && patch.maxAttempts >= 1) {
     next.maxAttempts = Math.min(Math.floor(patch.maxAttempts), 20);
+  }
+  if (typeof (patch || {}).autoAssignBeforeHours === 'number' && patch.autoAssignBeforeHours >= 1) {
+    next.autoAssignBeforeHours = Math.min(Math.floor(patch.autoAssignBeforeHours), 48);
+  }
+  if (typeof (patch || {}).unassignedStaleMinutes === 'number' && patch.unassignedStaleMinutes >= 1) {
+    next.unassignedStaleMinutes = Math.min(Math.floor(patch.unassignedStaleMinutes), 240);
+  }
+  if (typeof (patch || {}).cascadeCutoffMinutes === 'number' && patch.cascadeCutoffMinutes >= 1) {
+    next.cascadeCutoffMinutes = Math.min(Math.floor(patch.cascadeCutoffMinutes), 240);
   }
   await AppSetting.findOneAndUpdate(
     { key: NURSING_KEY },

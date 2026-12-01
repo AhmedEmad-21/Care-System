@@ -133,6 +133,71 @@ T('staff manual assign: replacement nurse assigned, window opened',r.s===200&&St
 await call('POST','/api/provider-dashboard/bookings/'+id2+'/accept',nt(0));
 db=await NB.findById(id2).lean();mv2=(await myb(P)).find(x=>String(x._id)===id2);
 T('specific nurse: assigned nurse accepted -> confirmed, name shown',db.status==='confirmed'&&mv2.nurseId&&mv2.nurseId.name==='nurse10','status '+db.status+' '+(mv2.nurseId?.name||'no nurse'));
+// H2. التوزيع التلقائي لحجوزات اليوم المحدد (من غير ممرض مختار) قرب المعاد
+await cancelAll();
+await Nurse.updateMany({},{weeklySchedule:[],offDays:[],isAvailable:true});
+const { dispatchDueDayBookings }=require(path+'src/services/nursingAcceptanceService');
+const inTwo=new Date(Date.now()+2*36e5);const slotH=inTwo.getMinutes()<30?inTwo.getHours():inTwo.getHours()+1;const slotM=inTwo.getMinutes()<30?'30':'00';
+const slot=`${String(slotH).padStart(2,'0')}:${slotM}`;
+r=await call('POST','/api/bookings/nursing-request',P,{serviceId:String(svc._id),when:'day',date:today,time:slot});
+db=await NB.findOne({patientId:patient._id}).sort({createdAt:-1}).lean();
+T('day auto-dispatch: created unassigned pending',r.s===201&&db.nurseId===null,'s='+r.s);
+await dispatchDueDayBookings();
+db=await NB.findById(db._id).lean();
+T('day auto-dispatch: nearest nurse assigned inside 4h window, acceptance window opened',db.nurseId&&String(db.nurseId)===String(nurses[1].n._id)&&db.acceptanceStatus==='pending','nurse '+(db.nurseId||'none'));
+T('day auto-dispatch: patient notified assignment started',(await notifs(patient._id)).some(n=>/جاري تعيين ممرض لطلبك/.test(n.title+n.body)));
+// رفض الممرض لحجز يوم من غير ممرض مختار -> تحويل تلقائي للي بعده (مش طابور الاستاف)
+const dispId=String(db._id);
+await call('POST','/api/provider-dashboard/bookings/'+dispId+'/decline',nt(1),{reason:'x'});
+db=await NB.findById(dispId).lean();
+T('day auto-dispatch: decline cascades to next nurse (not staff queue)',String(db.nurseId)===String(nurses[0].n._id)&&db.reassignCount===1,'nurse '+(db.nurseId||'none'));
+// طلب بكرة برة النافذة -> يفضل من غير ممرض
+r=await call('POST','/api/bookings/nursing-request',P2,{serviceId:String(svc._id),when:'day',date:tmr,time:'10:30'});
+const tmrId=(await NB.findOne({patientId:patient2._id}).sort({createdAt:-1}).lean())._id;
+await dispatchDueDayBookings();
+db=await NB.findById(tmrId).lean();
+T('day auto-dispatch: tomorrow booking outside window stays unassigned',db.nurseId===null&&db.needsAdmin!==true,'nurse '+(db.nurseId||'none'));
+// مفيش ممرض متاح والمعاد عدى -> طابور الاستاف بتنبيه واضح
+await setAvail([0,1,2,3,4,5],false);
+const stale=await NB.create({patientId:patient._id,serviceId:svc._id,requestLocation:pt(0),mode:'day',status:'pending',requestedDate:today,requestedTime:'00:00',totalCost:100,bookingNumber:9101});
+await dispatchDueDayBookings();
+db=await NB.findById(stale._id).lean();
+T('day auto-dispatch: no nurse + appointment passed -> staff queue (needsAdmin)',db.needsAdmin===true&&db.nurseId===null,'needsAdmin '+db.needsAdmin);
+T('day auto-dispatch: staff notified of manual-assign need',(await notifs(admin._id)).some(n=>/تعيين يدوي|تعيين ممرض/.test(n.title+n.body)));
+T('day auto-dispatch: patient told admin took over',(await notifs(patient._id)).some(n=>/فريق الإدارة/.test(n.title+n.body)));
+await setAvail([0,1,2,3,4,5],true);
+await cancelAll();
+// H3. حدود وقف التحويل التلقائي (زمنية فقط): 25 دقيقة لحجوزات دلوقتي (unassignedStaleMinutes) و30 دقيقة قبل معاد حجوزات اليوم (cascadeCutoffMinutes)
+// (1) حجز يوم فاضل على معاده أقل من 30 دقيقة من غير ممرض -> طابور الاستاف بدل التوزيع
+const cairoHHmm=new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',hour12:false,timeZone:'Africa/Cairo'});
+const cH=+cairoHHmm.slice(0,2),cM=+cairoHHmm.slice(3,5);
+const soonH=cM<30?cH:cH+1;const soonM=cM<30?'30':'00';
+const soonSlot=`${String(soonH).padStart(2,'0')}:${soonM}`;
+r=await call('POST','/api/bookings/nursing-request',P,{serviceId:String(svc._id),when:'day',date:today,time:soonSlot});
+const soonId=(await NB.findOne({patientId:patient._id,mode:'day',status:'pending'}).sort({createdAt:-1}).lean())._id;
+T('cascade cutoff: day booking created for a slot <30min away',r.s===201,'s='+r.s);
+const alertsBefore2=(await notifs(admin._id)).filter(n=>/تعيين يدوي/.test(n.title+n.body)).length;
+await dispatchDueDayBookings();
+db=await NB.findById(soonId).lean();
+T('cascade cutoff: <30min before appointment with no nurse -> staff queue',db.needsAdmin===true&&db.nurseId===null,'needsAdmin '+db.needsAdmin);
+T('cascade cutoff: staff alerted once',(await notifs(admin._id)).filter(n=>/تعيين يدوي/.test(n.title+n.body)).length===alertsBefore2+1);
+// (2) حجز دلوقتي فات عليه أكتر من 25 دقيقة من غير ما يتأكد -> أول رفض بعدها يوقف التحويل ويبعت للاستاف
+r=await nowReq(P2);db=await NB.findOne({patientId:patient2._id,mode:'now'}).sort({createdAt:-1}).lean();
+const oldId=String(db._id);
+await NB.collection.updateOne({_id:db._id},{$set:{createdAt:new Date(Date.now()-26*6e4)}});
+const oi=nurses.findIndex(x=>String(x.n._id)===String(db.nurseId));
+await call('POST','/api/provider-dashboard/bookings/'+oldId+'/decline',nt(oi),{reason:'late'});
+db=await NB.findById(oldId).lean();
+T('cascade cutoff: now-booking past 25min unconfirmed -> staff queue on next decline',db.needsAdmin===true&&db.nurseId===null,'needsAdmin '+db.needsAdmin);
+await cancelAll();
+// (3) حجز دلوقتي لسه في أول 25 دقيقة -> الرفض بيكمل تحويل تلقائي عادي
+r=await nowReq(P2);db=await NB.findOne({patientId:patient2._id,mode:'now',status:'pending'}).sort({createdAt:-1}).lean();
+const freshId=String(db._id);
+const fi=nurses.findIndex(x=>String(x.n._id)===String(db.nurseId));
+await call('POST','/api/provider-dashboard/bookings/'+freshId+'/decline',nt(fi),{reason:'x'});
+db=await NB.findById(freshId).lean();
+T('cascade cutoff: fresh now-booking decline still cascades (not staff queue)',db.needsAdmin!==true&&db.nurseId&&String(db.nurseId)!==String(nurses[fi].n._id),'needsAdmin '+db.needsAdmin);
+await cancelAll();
 // I. discount
 await cancelAll();r=await call('POST','/api/bookings/nursing-request',P,{serviceId:String(svcD._id),when:'now'});db=await NB.findOne({patientId:patient._id}).sort({createdAt:-1}).lean();
 T('service discount 10% applied: 200 -> 180 + fixed visit fee 30',r.s===201&&db.totalCost===210,'total '+db?.totalCost);
