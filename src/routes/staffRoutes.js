@@ -12,6 +12,28 @@ const staffController = require('../controllers/staffController');
 
 const router = express.Router();
 
+// طلبات انضمام التمريض (من نموذج التطبيق العام): الاستاف والأدمن بس
+{
+  const asyncH = require('../utils/asyncHandler');
+  const apps = require('../services/nurseApplicationService');
+  const isAdmin = (req) => String(req.user.role || '').toUpperCase() === 'ADMIN';
+  router.get('/nurse-applications', authMW, checkRoleMW('STAFF', 'ADMIN'), asyncH(async (req, res) => {
+    const { status, governorate, q, page, limit } = req.query;
+    const data = await apps.list({ status, governorate, q, page, limit, fullPhone: isAdmin(req) });
+    res.set('Cache-Control', 'no-store');
+    res.json({ success: true, data });
+  }));
+  router.patch('/nurse-applications/:id', authMW, checkRoleMW('STAFF', 'ADMIN'), asyncH(async (req, res) => {
+    const doc = await apps.updateStatus({ id: req.params.id, status: req.body.status, staffNote: req.body.staffNote, actor: req.user });
+    res.set('Cache-Control', 'no-store');
+    res.json({ success: true, data: { ...doc, phone: isAdmin(req) ? doc.phone : undefined } });
+  }));
+  router.delete('/nurse-applications/:id', authMW, checkRoleMW('ADMIN'), asyncH(async (req, res) => {
+    await apps.remove({ id: req.params.id, actor: req.user });
+    res.json({ success: true });
+  }));
+}
+
 // مسار المتابعة الشامل للحجوزات (يدعم الفلترة بالحالة، الطبيب، والتاريخ)
 router.get('/nursing-distance-ledger', authMW, checkRoleMW('STAFF', 'ADMIN'), require('../utils/asyncHandler')(async (req,res) => {
  const NursingBooking = require('../models/nursingBookingModel');

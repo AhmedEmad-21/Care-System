@@ -120,6 +120,7 @@ app.use("/api/nursing-packages", nursingPackageRoutes);
 app.use('/api/reviews', reviewRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/provider-dashboard', providerDashboardRoutes); // ربط مسارات لوحة التحكم
+app.use('/api/nurse-applications', require('./routes/nurseApplicationRoutes'));
 app.use('/api/support', supportRoutes); // مسارات رسائل الدعم الفني
 
 // مسار ترحيبي للصفحة الرئيسية
