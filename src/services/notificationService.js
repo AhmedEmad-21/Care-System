@@ -135,6 +135,11 @@ const sendChunksToTokens = async ({ tokens, title, body, type, data, broadcast =
     const response = await getMessaging(getApp()).sendEachForMulticast({
       tokens: tokenChunk,
       notification: { title, body },
+      android: {
+        priority: 'high',
+        notification: { channelId: 'tabibak_channel_id', sound: 'default' },
+      },
+      apns: { payload: { aps: { sound: 'default' } } },
       data: {
         type: String(type),
         broadcast: String(broadcast),
@@ -266,6 +271,11 @@ const sendNotificationToUser = async ({ userId, title, body, type = 'general', d
   const response = await getMessaging(getApp()).sendEachForMulticast({
     tokens,
     notification: { title, body },
+    android: {
+      priority: 'high',
+      notification: { channelId: 'tabibak_channel_id', sound: 'default' },
+    },
+    apns: { payload: { aps: { sound: 'default' } } },
     data: {
       type: String(type),
       notification_id: String(notification._id),

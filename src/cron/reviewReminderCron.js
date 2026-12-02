@@ -41,7 +41,7 @@ const initReviewReminderCron = () => {
             await sendNotificationToUser({
               userId: booking.patientId,
               title: 'هل نسيت تقييم تجربتك؟ ⭐',
-              body: `مرت أسبوعان على زيارتك الأخيرة. شاركنا رأيك لمساعدة الآخرين في اختيار أفضل أداء مع ${providerLabel}`,
+              body: `مر أسبوعان على زيارتك الأخيرة مع ${providerLabel}. شاركنا تقييمك لمساعدة الآخرين على الاختيار.`,
               type: 'review_prompt',
               data: {
                 bookingId: booking._id.toString(),

@@ -230,8 +230,8 @@ const createDoctorBooking = async ({
       const bookingNumStr = booking.bookingNumber ? `رقم #${booking.bookingNumber} ` : '';
       await sendNotificationToUser({
         userId: targetUserId,
-        title: `طلب حجز جديد ${bookingNumStr}(${bookingTypeLabel}) 🩺`,
-        body: `لديك طلب حجز جديد ${bookingNumStr}(${bookingTypeLabel}) من المريض (${patientName}) بقيمة ${totalCost} ج.م. يرجى الدخول لتحديد موعد الكشف وتأكيد الحجز.`,
+        title: `طلب حجز جديد ${bookingNumStr} (${bookingTypeLabel}) 🩺`,
+        body: `لديك طلب حجز جديد ${bookingNumStr} (${bookingTypeLabel}) من المريض (${patientName}) بقيمة ${totalCost} ج.م. يرجى الدخول لتحديد موعد الكشف وتأكيد الحجز.`,
         type: 'booking',
         data: {
           bookingId: String(booking._id),
@@ -373,8 +373,8 @@ const createNursingBooking = async ({ patientId, nurseId, serviceId, requestLoca
       const bookingNumStr = booking.bookingNumber ? `رقم #${booking.bookingNumber} ` : '';
       await sendNotificationToUser({
         userId: targetUserId,
-        title: `طلب خدمة تمريضية جديد ${bookingNumStr}🩺`,
-        body: `لديك طلب خدمة تمريضية جديد ${bookingNumStr}من المريض (${patientName}). يرجى الدخول لتحديد الموعد وتأكيد الحجز.`,
+        title: `طلب خدمة تمريضية جديد ${bookingNumStr} 🩺`,
+        body: `لديك طلب خدمة تمريضية جديد ${bookingNumStr} من المريض (${patientName}). يرجى الدخول لتحديد الموعد وتأكيد الحجز.`,
         type: 'booking',
         data: {
           bookingId: String(booking._id),
@@ -462,7 +462,7 @@ const sendCancellationNotifications = async ({ booking, staffNote }) => {
 
       await sendNotificationToUser({
         userId: booking.patientId,
-        title: `تم إلغاء الحجز ${bookingNumStr} ❌`,
+        title: `تم إلغاء حجزك ${bookingNumStr} ❌`,
         body: patientBody,
         type: 'booking_cancelled',
         data: {

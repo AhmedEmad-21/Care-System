@@ -193,7 +193,7 @@ const scheduleBooking = async ({ userId, bookingId, appointmentTime, status }) =
 
       await sendNotificationToUser({
         userId: booking.patientId,
-        title: `تأكيد موعد الحجز ${bookingNumStr}🗓️`,
+        title: `تأكيد موعد الحجز ${bookingNumStr} 🗓️`,
         body: notifBody,
         type: 'booking',
         data: {
@@ -280,7 +280,7 @@ const updateBookingStatusService = async ({ userId, bookingId, status, proofUrls
       await sendNotificationToUser({
         userId: booking.patientId,
         title: `تحديث حالة الحجز ${bookingNumStr}: ${statusArabic}`,
-        body: `تم تحديث حالة طلب الحجز ${bookingNumStr}الخاص بك مع ${providerTitle} إلى (${statusArabic}).`,
+        body: `تم تحديث حالة طلب الحجز ${bookingNumStr} الخاص بك مع ${providerTitle} إلى (${statusArabic}).`,
         type: 'booking',
         data: {
           bookingId: String(booking._id),
