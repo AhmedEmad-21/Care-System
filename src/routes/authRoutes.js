@@ -20,5 +20,7 @@ router.patch('/change-password', authMW, validateAjvMW(changePasswordSchema), au
 router.get('/me', authMW, authController.me);
 router.patch('/profile', authMW, validateAjvMW(profileSchema), authController.updateProfile);
 router.post('/logout', authMW, authController.logout);
+// حذف الحساب بطلب المستخدم (متطلب Google Play)
+router.delete('/me', authMW, authController.deleteAccount);
 
 module.exports = router;

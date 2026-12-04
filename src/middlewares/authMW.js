@@ -22,9 +22,15 @@ module.exports = async function authMW(req, res, next) {
     // الحساب المحذوف ما يكملش بجلسة قديمة: التوكن لازم يشاور على مستخدم موجود
     const tokenUserId = verified && (verified.id || verified._id);
     if (tokenUserId) {
+      let accountStatus = null;
       let exists = true;
-      try { exists = !!(await User.exists({ _id: tokenUserId })); } catch (e) { exists = true; }
+      try {
+        const dbUser = await User.findById(tokenUserId).select('accountStatus').lean();
+        exists = !!dbUser;
+        accountStatus = dbUser ? dbUser.accountStatus : null;
+      } catch (e) { exists = true; }
       if (!exists) return next(new UnauthorizedError('Unauthorized: account no longer exists'));
+      if (accountStatus === 'deleted') return next(new UnauthorizedError('Unauthorized: account deleted'));
     }
     req.user = verified;
     if (req.user) {

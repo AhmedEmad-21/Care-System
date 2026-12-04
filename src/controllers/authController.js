@@ -1,5 +1,6 @@
 const asyncHandler = require('../utils/asyncHandler');
 const authService = require('../services/authService');
+const accountDeletionService = require('../services/accountDeletionService');
 
 const register = asyncHandler(async (req, res) => {
   const user = await authService.registerUser(req.body);
@@ -55,6 +56,17 @@ const refreshToken = asyncHandler(async (req, res) => {
   res.json({ success: true, data: result });
 });
 
+// حذف حسابي: بيطلب كلمة المرور كتأكيد، وبعد الحذف بنلغي التوكن الحالي
+const deleteAccount = asyncHandler(async (req, res) => {
+  const result = await accountDeletionService.deleteMyAccount({
+    userId: req.user.id || req.user._id,
+    password: req.body ? req.body.password : undefined,
+  });
+  const token = req.headers.authorization?.split(' ')[1];
+  if (token) await authService.revokeToken(token).catch(() => {});
+  res.json({ success: true, message: 'تم حذف الحساب', data: result });
+});
+
 const logout = asyncHandler(async (req, res) => {
   const token = req.headers.authorization?.split(' ')[1];
   if (token) await authService.revokeToken(token);
@@ -70,6 +82,7 @@ module.exports = {
   changePassword,
   me, 
   updateProfile, 
+  deleteAccount,
   refreshToken, 
   logout 
 };

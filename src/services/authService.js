@@ -411,6 +411,9 @@ module.exports = {
     if (!user || !(await user.comparePassword(password))) {
       throw new UnauthorizedError('بيانات الدخول غير صحيحة');
     }
+    if (user.accountStatus === 'deleted') {
+      throw new UnauthorizedError('بيانات الدخول غير صحيحة');
+    }
     if (user.accountStatus === 'suspended') {
       throw new ForbiddenError('تم تجميد هذا الحساب من قبل الإدارة. يرجى التواصل مع الدعم الفني.');
     }

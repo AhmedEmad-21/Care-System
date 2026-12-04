@@ -3,7 +3,7 @@ const bcrypt = require('bcryptjs');
 const config = require('../config/appConfig');
 
 const userRoles = ['Patient', 'Doctor', 'Nurse', 'Staff', 'Admin'];
-const accountStatuses = ['active', 'suspended'];
+const accountStatuses = ['active', 'suspended', 'deleted'];
 const vettingStatuses = ['pending', 'approved', 'rejected'];
 
 const geoPointSchema = new mongoose.Schema(
@@ -94,6 +94,17 @@ const userSchema = new mongoose.Schema(
             type: String,
             enum: accountStatuses,
             default: 'active',
+        },
+        // تاريخ حذف الحساب بطلب المستخدم (متطلب Google Play)
+        deletedAt: {
+            type: Date,
+            default: null,
+        },
+        // حسابات البيانات التجريبية: ممنوع حذفها
+        isSeed: {
+            type: Boolean,
+            default: false,
+            index: true,
         },
         vettingStatus: {
             type: String,
